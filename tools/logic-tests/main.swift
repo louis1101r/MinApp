@@ -280,6 +280,68 @@ do {
     check(abs(Load.targetFactor(readiness: 0) - 0.7) < 1e-12 && abs(Load.targetFactor(readiness: 100) - 1.3) < 1e-12, "0 % og 100 %")
 }
 
+// MARK: parathed og søvn
+do {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_780_000_000)
+    func k(_ back: Int) -> String {
+        Readiness.dayKey(cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: now))!, calendar: cal)
+    }
+    // For lidt data: lærer stadig.
+    var h = HealthDaily()
+    for b in 0..<5 { h.hrv[k(b)] = 60; h.rhr[k(b)] = 55 }
+    let r0 = Readiness.compute(h, now: now, calendar: cal)
+    check(r0.learning && r0.percent == nil, "lærer under 14 dage")
+    // 30 normale dage med lidt variation.
+    h = HealthDaily()
+    for b in 0..<30 {
+        h.hrv[k(b)] = b % 2 == 0 ? 55 : 65
+        h.rhr[k(b)] = b % 2 == 0 ? 54 : 56
+        h.sleep[k(b)] = b % 2 == 0 ? 420 : 460
+    }
+    let normal = Readiness.compute(h, now: now, calendar: cal)
+    check(!normal.learning, "nok data")
+    check(abs((normal.percent ?? 0) - 50) < 15, "normal dag omkring 50 %: \(normal.percent ?? -1)")
+    // Dårlig nat: lav HRV de sidste dage, høj hvilepuls, kort søvn.
+    for b in 0..<4 { h.hrv[k(b)] = 40 }
+    h.rhr[k(0)] = 62
+    h.sleep[k(0)] = 300
+    let bad = Readiness.compute(h, now: now, calendar: cal)
+    check((bad.percent ?? 100) < 25, "dårlig dag lav parathed: \(bad.percent ?? -1)")
+    check(bad.reasons.contains("HRV under normal") && bad.reasons.contains("Hvilepuls over normal"), "begrundelser")
+    eq(bad.sleepMinutes, 300, "nattens søvn")
+    check((bad.sleepPercent ?? 100) < 75, "søvn mod gennemsnit")
+    // God dag giver over 50, og procenten holder sig inden for 0–100.
+    for b in 0..<4 { h.hrv[k(b)] = 80 }
+    h.rhr[k(0)] = 50
+    h.sleep[k(0)] = 520
+    let good = Readiness.compute(h, now: now, calendar: cal)
+    check((good.percent ?? 0) > 75 && (good.percent ?? 101) <= 100, "god dag: \(good.percent ?? -1)")
+
+    // Læsning af Google Health-svar
+    let sleepJSON = """
+    {"dataPoints":[
+      {"sleep":{"interval":{"startTime":"2026-05-28T22:10:00Z","endTime":"2026-05-29T05:55:00Z"},"summary":{"minutesAsleep":"412"},"metadata":{"mainSleep":true}}},
+      {"sleep":{"interval":{"startTime":"2026-05-29T13:00:00Z","endTime":"2026-05-29T13:40:00.000Z"},"summary":{"minutesAsleep":"38"}}}
+    ],"nextPageToken":"abc"}
+    """
+    let s = Readiness.parseSleep(Data(sleepJSON.utf8), calendar: cal)
+    eq(s.nights["2026-05-29"], 412, "hovedsøvn vinder over lur")
+    eq(s.next, "abc", "næste side")
+    let rhrJSON = """
+    {"dataPoints":[{"dailyRestingHeartRate":{"date":{"year":2026,"month":5,"day":29},"beatsPerMinute":"54"}}],"nextPageToken":""}
+    """
+    let rr = Readiness.parseDaily(Data(rhrJSON.utf8), object: "dailyRestingHeartRate", field: "beatsPerMinute")
+    eq(rr.values["2026-05-29"], 54, "hvilepuls som tekst")
+    eq(rr.next, nil, "tom token = sidste side")
+    let hrvJSON = """
+    {"dataPoints":[{"dailyHeartRateVariability":{"date":{"year":2026,"month":5,"day":29},"averageHeartRateVariabilityMilliseconds":61.4}}]}
+    """
+    eq(Readiness.parseDaily(Data(hrvJSON.utf8), object: "dailyHeartRateVariability", field: "averageHeartRateVariabilityMilliseconds").values["2026-05-29"], 61.4, "HRV som tal")
+    eq(Readiness.parseSleep(Data("ikke json".utf8), calendar: cal).nights.count, 0, "ugyldigt svar giver intet")
+}
+
 // rpe følger med i backup
 do {
     let r = LogRecord(profile: .louis, name: "x", groups: ["Bryst"], date: "01.12.2026", ts: 1_780_000_000_000, readiness: 3,

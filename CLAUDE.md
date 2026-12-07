@@ -42,7 +42,8 @@
 ## Google Health
 - MinApp/GoogleHealth.swift: login (ASWebAuthenticationSession + PKCE, iOS OAuth-klient uden hemmelighed), kø i UserDefaults og afsendelse til Google Health API. Refresh-token i Keychain.
 - MinApp/GoogleHealthCore.swift: den rene del (JSON-kroppen), testes lokalt.
-- Google Cloud-projekt: minapp-513409, testtilstand, testbruger louis.raben11@gmail.com, scope activity_and_fitness.writeonly. Client ID er ikke hemmeligt.
+- Google Cloud-projekt: minapp-513409, testtilstand, testbruger louis.raben11@gmail.com, scopes activity_and_fitness.writeonly, sleep.readonly og health_metrics_and_measurements.readonly. Login bruger prompt=consent. Client ID er ikke hemmeligt.
+- MinApp/Readiness.swift (ren logik, testes lokalt): læser søvn (sleep, reconcile), daily-resting-heart-rate og daily-heart-rate-variability og regner parathed (HRV 50 %, hvilepuls 30 %, søvn 20 % mod 60-dages niveau, 50 % = normal) og søvn mod gennemsnit. Data caches i UserDefaults og hentes højst hver 30. min.
 - Kun Louis' træninger sendes. Over 4 timer spørger slutskærmen først.
 
 ## Kommunikation

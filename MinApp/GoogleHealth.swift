@@ -13,7 +13,13 @@ final class GoogleHealth {
     private static let clientID = "935284162719-60ihj7h4vsr7m5b9pf6mi75ho6nit278.apps.googleusercontent.com"
     private static let scheme = "com.googleusercontent.apps.935284162719-60ihj7h4vsr7m5b9pf6mi75ho6nit278"
     private static let redirect = scheme + ":/oauth2redirect"
-    private static let scope = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly"
+    private static let scopes = [
+        "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly",
+        "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
+        "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+    ].joined(separator: " ")
+    private static let scopesKey = "gh_scopes"
+    private static let healthKey = "gh_health"
     private static let endpoint = "https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints"
     private static let enabledKey = "gh_enabled"
     private static let queueKey = "gh_queue"
@@ -27,6 +33,16 @@ final class GoogleHealth {
     private(set) var lastError: String?
     /// Antal træninger sendt, siden appen startede.
     private(set) var sentCount = 0
+    /// De tilladelser, Google gav ved sidste login.
+    private(set) var grantedScopes: String
+    /// Søvn, hvilepuls og HRV fra Google Health.
+    private(set) var health: HealthDaily?
+    private(set) var fetchingHealth = false
+    private(set) var healthError: String?
+
+    var hasReadAccess: Bool {
+        grantedScopes.contains("sleep.readonly") && grantedScopes.contains("health_metrics_and_measurements.readonly")
+    }
     /// Over 4 timer: venter på, at brugeren siger ja på slutskærmen.
     var longPending: GoogleWorkout?
 
@@ -37,6 +53,10 @@ final class GoogleHealth {
 
     init() {
         enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        grantedScopes = UserDefaults.standard.string(forKey: Self.scopesKey) ?? ""
+        if let d = UserDefaults.standard.data(forKey: Self.healthKey) {
+            health = try? JSONDecoder().decode(HealthDaily.self, from: d)
+        }
         if let d = UserDefaults.standard.data(forKey: Self.queueKey),
            let q = try? JSONDecoder().decode([GoogleWorkout].self, from: d) {
             queue = q
@@ -145,7 +165,9 @@ final class GoogleHealth {
                 URLQueryItem(name: "client_id", value: Self.clientID),
                 URLQueryItem(name: "redirect_uri", value: Self.redirect),
                 URLQueryItem(name: "response_type", value: "code"),
-                URLQueryItem(name: "scope", value: Self.scope),
+                URLQueryItem(name: "scope", value: Self.scopes),
+                // Ellers giver Google ikke et nyt refresh-token med de nye tilladelser.
+                URLQueryItem(name: "prompt", value: "consent"),
                 URLQueryItem(name: "code_challenge", value: challenge),
                 URLQueryItem(name: "code_challenge_method", value: "S256"),
                 URLQueryItem(name: "state", value: state)
@@ -173,10 +195,13 @@ final class GoogleHealth {
                 Keychain.set(r, account: Self.keychainAccount)
             }
             storeAccess(o)
+            grantedScopes = granted
+            UserDefaults.standard.set(granted, forKey: Self.scopesKey)
             enabled = true
             needsLogin = false
             UserDefaults.standard.set(true, forKey: Self.enabledKey)
             flush()
+            if hasReadAccess { await refreshHealth() }
         } catch GHError.cancelled {
             return
         } catch {
@@ -195,6 +220,90 @@ final class GoogleHealth {
         queue = []
         saveQueue()
         UserDefaults.standard.set(false, forKey: Self.enabledKey)
+        grantedScopes = ""
+        UserDefaults.standard.removeObject(forKey: Self.scopesKey)
+        health = nil
+        healthError = nil
+        UserDefaults.standard.removeObject(forKey: Self.healthKey)
+    }
+
+    // MARK: - læsning: søvn, hvilepuls og HRV
+
+    /// Henter igen, hvis det er mere end 30 minutter siden.
+    func refreshHealthIfDue() {
+        guard enabled, !needsLogin, hasReadAccess, !fetchingHealth else { return }
+        if let h = health, Date().timeIntervalSince1970 * 1000 - h.fetchedAt < 30 * 60 * 1000 { return }
+        Task { await refreshHealth() }
+    }
+
+    func refreshHealth() async {
+        guard enabled, !needsLogin, hasReadAccess, !fetchingHealth else { return }
+        fetchingHealth = true
+        defer { fetchingHealth = false }
+        do {
+            let cal = Calendar.current
+            let f = ISO8601DateFormatter()
+            f.timeZone = TimeZone(secondsFromGMT: 0)
+            let since = f.string(from: Date().addingTimeInterval(-Double(Readiness.window + 1) * 86_400))
+            var h = HealthDaily()
+            var token: String?
+            for _ in 0..<5 {
+                var q = ["filter": "sleep.interval.end_time >= \"" + since + "\"", "pageSize": "25"]
+                if let token { q["pageToken"] = token }
+                let r = Readiness.parseSleep(try await get("sleep/dataPoints:reconcile", q), calendar: cal)
+                h.sleep.merge(r.nights) { a, b in max(a, b) }
+                token = r.next
+                if token == nil { break }
+            }
+            h.rhr = try await daily("daily-resting-heart-rate", object: "dailyRestingHeartRate", field: "beatsPerMinute")
+            h.hrv = try await daily("daily-heart-rate-variability", object: "dailyHeartRateVariability",
+                                    field: "averageHeartRateVariabilityMilliseconds")
+            h.fetchedAt = Date().timeIntervalSince1970 * 1000
+            health = h
+            healthError = nil
+            UserDefaults.standard.set(try? JSONEncoder().encode(h), forKey: Self.healthKey)
+        } catch GHError.loginExpired {
+            needsLogin = true
+        } catch {
+            healthError = "Kunne ikke hente søvn og puls: " + ((error as? GHError)?.text ?? error.localizedDescription)
+        }
+    }
+
+    /// En daglig datatype, kun de sidste 90 dage gemmes.
+    private func daily(_ type: String, object: String, field: String) async throws -> [String: Double] {
+        var out: [String: Double] = [:]
+        var token: String?
+        for _ in 0..<5 {
+            var q: [String: String] = [:]
+            if let token { q["pageToken"] = token }
+            let r = Readiness.parseDaily(try await get(type + "/dataPoints", q), object: object, field: field)
+            out.merge(r.values) { _, b in b }
+            token = r.next
+            if token == nil { break }
+        }
+        let cutoff = Readiness.dayKey(Date().addingTimeInterval(-90 * 86_400), calendar: .current)
+        return out.filter { $0.key >= cutoff }
+    }
+
+    private func get(_ path: String, _ query: [String: String], retry: Bool = true) async throws -> Data {
+        let token = try await validToken()
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let qs = query.map { k, v in
+            k + "=" + (v.addingPercentEncoding(withAllowedCharacters: allowed) ?? v)
+        }.joined(separator: "&")
+        let address = "https://health.googleapis.com/v4/users/me/dataTypes/" + path + (qs.isEmpty ? "" : "?" + qs)
+        guard let url = URL(string: address) else { throw GHError.text("Ugyldig adresse.") }
+        var req = URLRequest(url: url)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(code) { return data }
+        if code == 401 && retry {
+            accessToken = nil
+            return try await get(path, query, retry: false)
+        }
+        throw GHError.http(code, Self.errorMessage(data))
     }
 
     private func webAuth(_ url: URL) async throws -> URL {
@@ -341,7 +450,7 @@ struct GoogleHealthSection: View {
         Sec {
             SectionTitle(text: "Google Health")
             if !g.enabled {
-                Text("Send dine egne træninger til Google Health som styrketræning, med navn, tidspunkt og varighed, når du afslutter. Appen får kun lov til at tilføje træninger, ikke læse dine data. Makkerens træninger sendes ikke.")
+                Text("Send dine egne træninger til Google Health som styrketræning, når du afslutter, og hent din søvn, hvilepuls og HRV til parathed på forsiden. Data bliver på telefonen. Makkerens træninger sendes ikke.")
                     .smallMuted()
                 Button("Forbind med Google") {
                     Task { await g.connect() }
@@ -360,8 +469,32 @@ struct GoogleHealthSection: View {
                         .buttonStyle(BlockButtonStyle(outline: true, small: true))
                         .disabled(g.busy)
                 }
+                if !g.needsLogin {
+                    if !g.hasReadAccess {
+                        Text("Giv også adgang til søvn, hvilepuls og HRV, så forsiden kan vise parathed og søvn. Google spørger om tilladelserne, når du logger ind.")
+                            .smallMuted()
+                        Button("Giv adgang til søvn og puls") {
+                            Task { await g.connect() }
+                        }
+                        .buttonStyle(BlockButtonStyle(outline: true, small: true))
+                    } else {
+                        Text(healthText(g))
+                            .smallMuted()
+                        Button(g.fetchingHealth ? "Henter…" : "Hent søvn og puls nu") {
+                            Task { await g.refreshHealth() }
+                        }
+                        .buttonStyle(BlockButtonStyle(outline: true, small: true))
+                        .disabled(g.fetchingHealth)
+                    }
+                }
                 Button("Afbryd forbindelsen") { g.disconnect() }
                     .buttonStyle(TextLinkStyle(color: T.red))
+            }
+            if let e = g.healthError {
+                Text(e)
+                    .font(.system(size: 13))
+                    .foregroundStyle(T.red)
+                    .textSelection(.enabled)
             }
             if let e = g.lastError {
                 Text(e)
@@ -370,6 +503,15 @@ struct GoogleHealthSection: View {
                     .textSelection(.enabled)
             }
         }
+    }
+
+    private func healthText(_ g: GoogleHealth) -> String {
+        guard let h = g.health else { return "Søvn og puls er ikke hentet endnu." }
+        let t = Date(timeIntervalSince1970: h.fetchedAt / 1000)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "da_DK")
+        f.dateFormat = "d. MMM 'kl.' HH:mm"
+        return "Hentet \(f.string(from: t)): \(h.sleep.count) nætter, \(h.rhr.count) dage med hvilepuls, \(h.hrv.count) dage med HRV."
     }
 
     private func statusText(_ g: GoogleHealth) -> String {

@@ -156,20 +156,45 @@ struct DailyBars: View {
 /// Forsiden: Parathed, Belastning og Søvn som tre cirkler med procent i midten. Tryk for forklaring.
 struct TodayRings: View {
     let today: Load.Today
+    let readiness: Readiness.Result?
+    /// Vises under Parathed og Søvn, når der ikke er data fra Google Health.
+    let hint: String?
     @State private var selected = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
-                ring(0, title: "Parathed", progress: nil, color: T.muted, center: "–", subtitle: "Kræver Google Health")
+                readinessRing
                 ring(1, title: "Belastning", progress: today.percent.map { $0 / 100 }, color: T.blue,
                      center: today.percent.map { String(jsInt($0)) + " %" } ?? "–", subtitle: loadSubtitle)
-                ring(2, title: "Søvn", progress: nil, color: T.muted, center: "–", subtitle: "Kræver Google Health")
+                sleepRing
             }
             Text(explanation)
                 .smallMuted()
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var readinessRing: some View {
+        if let r = readiness, let p = r.percent {
+            let color = p >= 67 ? T.green : (p >= 34 ? T.amber : T.red)
+            let word = p >= 67 ? "Klar" : (p >= 34 ? "Normal" : "Tag det roligt")
+            return ring(0, title: "Parathed", progress: p / 100, color: color,
+                        center: String(jsInt(p)) + " %", subtitle: word)
+        }
+        let sub = readiness?.learning == true ? "Lærer dit niveau" : (hint ?? "Ingen data endnu")
+        return ring(0, title: "Parathed", progress: nil, color: T.muted, center: "–", subtitle: sub)
+    }
+
+    private var sleepRing: some View {
+        if let m = readiness?.sleepMinutes {
+            let pct = readiness?.sleepPercent
+            let color = (pct ?? 100) >= 90 ? T.green : ((pct ?? 100) >= 75 ? T.amber : T.red)
+            return ring(2, title: "Søvn", progress: pct.map { $0 / 100 }, color: color,
+                        center: pct.map { String(jsInt($0)) + " %" } ?? "–", subtitle: Logic.durText(m * 60))
+        }
+        let sub = hint ?? "Ingen søvn i nat endnu"
+        return ring(2, title: "Søvn", progress: nil, color: T.muted, center: "–", subtitle: sub)
     }
 
     private func ring(_ i: Int, title: String, progress: Double?, color: Color, center: String, subtitle: String) -> some View {
@@ -189,11 +214,17 @@ struct TodayRings: View {
     private var explanation: String {
         switch selected {
         case 0:
-            return "Parathed: hvor klar kroppen er i dag, ud fra nattens HRV, hvilepuls og søvn mod dit normale niveau. 50 % er en normal dag. Kommer, når appen kan læse data fra Google Health."
+            var s = "Parathed: hvor klar kroppen er i dag, ud fra nattens HRV, hvilepuls og søvn mod dit eget niveau de sidste 60 dage. 50 % er en normal dag."
+            if let r = readiness, !r.reasons.isEmpty {
+                s += " I dag: " + r.reasons.joined(separator: ", ").lowercased() + "."
+            } else if readiness?.learning == true {
+                s += " Appen skal bruge mindst 14 dage med data, før dit niveau er pålideligt."
+            }
+            return s
         case 2:
-            return "Søvn: nattens søvn mod dit gennemsnit. Kommer, når appen kan læse data fra Google Health."
+            return "Søvn: nattens søvn mod dit gennemsnit de sidste 60 nætter. Tallet under er den tid, du faktisk sov."
         default:
-            return "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger. Opdateres, når du giver træningen en karakter på slutskærmen."
+            return "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger, justeret efter parathed. Opdateres, når du giver træningen en karakter på slutskærmen."
         }
     }
 }

@@ -221,7 +221,23 @@ final class TrainingStore {
 
     /// Forsidens belastningscirkel: dagens belastning mod dagens mål (Louis).
     func todayLoad() -> Load.Today {
-        Load.today(logs[.louis] ?? [], now: Date())
+        Load.today(logs[.louis] ?? [], now: Date(), factor: Load.targetFactor(readiness: readiness()?.percent))
+    }
+
+    /// Parathed og søvn ud fra Google Health. nil uden data.
+    func readiness() -> Readiness.Result? {
+        guard google.hasReadAccess, let h = google.health else { return nil }
+        return Readiness.compute(h, now: Date())
+    }
+
+    /// Kort besked til forsidens cirkler, når der ikke er data fra Google Health.
+    func healthHint() -> String? {
+        let g = google
+        if !g.enabled { return "Forbind under Program" }
+        if g.needsLogin { return "Log ind under Program" }
+        if !g.hasReadAccess { return "Giv adgang under Program" }
+        if g.health == nil { return g.fetchingHealth ? "Henter…" : "Ingen data endnu" }
+        return nil
     }
 
     /// Belastning de sidste 7 dage og sammenligning med de 3 forrige uger.
@@ -889,6 +905,7 @@ final class TrainingStore {
         timers.checkExpired()
         weeklyBackupIfDue()
         google.flush()
+        google.refreshHealthIfDue()
     }
 
     /// Erstatter data med backuppen. En v4-backup erstatter alt. En v2/v3-backup er Louis' data;
