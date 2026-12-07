@@ -127,6 +127,7 @@ struct LogSummary: Hashable, Sendable {
     var setCount: Int
     var volume: Double
     var dur: Int? = nil
+    var rpe: Int? = nil
 }
 
 /// Forudberegnet over én profils log. Bygges én gang og udvides ved hver afslutning,
@@ -170,7 +171,7 @@ struct ProfileIndex: Sendable {
                 StatRow(date: l.date, best: best, e1: be, top: top, vol: vol, sets: e.sets.count)
             )
         }
-        summaries.append(LogSummary(name: l.name, date: l.date, ts: l.ts, setCount: setCount, volume: volume, dur: l.dur))
+        summaries.append(LogSummary(name: l.name, date: l.date, ts: l.ts, setCount: setCount, volume: volume, dur: l.dur, rpe: l.rpe))
     }
 
     func exStats(_ id: String) -> [StatRow] {

@@ -151,7 +151,8 @@ enum Backup {
                 entries: entries,
                 startedAt: dbl(l["startedAt"]),
                 dur: int(l["dur"]),
-                utcOffset: int(l["utcOffset"])
+                utcOffset: int(l["utcOffset"]),
+                rpe: int(l["rpe"])
             ))
         }
         // Loggen holdes i tidsrækkefølge.
@@ -235,6 +236,7 @@ enum Backup {
             if let s = l.startedAt { item["startedAt"] = Int64(s) }
             if let d = l.dur { item["dur"] = d }
             if let o = l.utcOffset { item["utcOffset"] = o }
+            if let r = l.rpe { item["rpe"] = r }
             logArr.append(item)
         }
 

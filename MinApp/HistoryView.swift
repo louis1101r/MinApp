@@ -32,6 +32,8 @@ struct HistoryView: View {
                     .leadStyle()
                     .padding(.top, 8)
 
+                LoadSection(week: store.loadWeek(p))
+
                 let last12 = Array(ix.summaries.suffix(12))
                 Sec {
                     SectionTitle(text: "Samlet volumen per træning")
@@ -156,6 +158,7 @@ struct LogRow: View {
     private var summary: String {
         var s = "\(l.setCount) sæt · "
         if let d = l.dur { s += Logic.durText(d) + " · " }
+        if let r = l.rpe { s += "\(r)/10 · " }
         return s + "\(fmt(l.volume / 1000)) t · \(l.date)"
     }
 

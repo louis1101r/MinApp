@@ -36,6 +36,8 @@ struct LogRecord: Hashable, Sendable {
     var dur: Int? = nil
     /// Sekunder øst for UTC ved start (Google Health skal bruge den).
     var utcOffset: Int? = nil
+    /// Hvor hård træningen var, 1–10 (session-RPE). nil = ikke givet.
+    var rpe: Int? = nil
 }
 
 /// D.ex[id] = { w, sets, stall, wins }

@@ -34,6 +34,11 @@
 - `MinApp/Catalog+Builtin.swift` er genereret fra `docs/webapp.html` og skal ikke rettes i hånden.
 - Datamodel v4: to profiler (Louis og makker). Backupformatet er webappens v3 for Louis + feltet `buddy`. Ændres formatet, skal `Backup.parse` udvides og testene opdateres.
 
+## Belastning
+- MinApp/Load.swift (ren logik, testes lokalt): session-RPE (Foster 2001) = karakter 1–10 × minutter, monotoni og strain over 7 dage (Foster 1998), sammenligning med de 3 forrige uger (uden overlap) og sæt per muskelgruppe.
+- Karakteren gives på slutskærmen og gemmes som `rpe` på logposten (også i backup). Brugeren vil væk fra "i tanken"; tom = 2 i progressionen.
+- Plan: læse søvn, hvilepuls, HRV og puls fra Google Health til dagsform-forslag; livepuls fra Fitbit Air via Bluetooth (Heart Rate Profile) til pauser.
+
 ## Google Health
 - MinApp/GoogleHealth.swift: login (ASWebAuthenticationSession + PKCE, iOS OAuth-klient uden hemmelighed), kø i UserDefaults og afsendelse til Google Health API. Refresh-token i Keychain.
 - MinApp/GoogleHealthCore.swift: den rene del (JSON-kroppen), testes lokalt.

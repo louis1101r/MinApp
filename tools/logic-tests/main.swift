@@ -219,6 +219,55 @@ eq(num("inf"), nil, "inf er ikke et tal")
 eq(num("nan"), nil, "nan er ikke et tal")
 eq(num("72,5"), 72.5, "komma som decimal")
 
+// MARK: belastning (session-RPE)
+do {
+    eq(Load.session(rpe: 7, dur: 3300), 385, "7 × 55 min")
+    eq(Load.session(rpe: nil, dur: 3300), nil, "uden karakter ingen belastning")
+    eq(Load.session(rpe: 7, dur: nil), nil, "uden varighed ingen belastning")
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_780_000_000)   // en fast dag, kl. ~20 UTC
+    let day = 86_400_000.0
+    let nowMs = now.timeIntervalSince1970 * 1000
+    func rec(_ daysBack: Double, rpe: Int?, dur: Int?, ex: String = "bench", sets: Int = 3) -> LogRecord {
+        LogRecord(profile: .louis, name: "x", groups: [], date: "", ts: nowMs - daysBack * day, readiness: 3,
+                  entries: [LogEntry(ex: ex, sets: Array(repeating: LogSet(w: 80, r: 6, rir: 2), count: sets))],
+                  startedAt: nil, dur: dur, utcOffset: nil, rpe: rpe)
+    }
+    // Kun denne uge: to træninger, én uden karakter.
+    let w = Load.week([rec(1, rpe: 6, dur: 3600), rec(0, rpe: 8, dur: 2700, ex: "row", sets: 4),
+                       rec(2, rpe: nil, dur: 3000)], now: now, calendar: cal, EX: EX)
+    eq(w.total, 360 + 360, "ugebelastning")
+    eq(w.daily.count, 7, "7 dage")
+    eq(w.daily.last, 360, "i dag sidst")
+    eq(w.unrated, 1, "én uden karakter")
+    eq(w.previousAvg, nil, "ingen sammenligning før 4 uger")
+    eq(w.setsPerGroup["Bryst"], 6, "sæt bryst (også uden karakter)")
+    eq(w.setsPerGroup["Ryg"], 4, "sæt ryg")
+    // monotoni: gennemsnit 720/7, spredning af [0,0,0,0,0,360,360]
+    let mean = 720.0 / 7
+    let sd = ((5 * mean * mean + 2 * (360 - mean) * (360 - mean)) / 7).squareRoot()
+    check(abs((w.monotony ?? 0) - mean / sd) < 1e-9, "monotoni")
+    check(abs((w.strain ?? 0) - 720 * mean / sd) < 1e-6, "strain")
+    // Med 4 ugers log: sammenligning med de 3 forrige uger.
+    let w2 = Load.week([rec(27, rpe: 5, dur: 3600), rec(14, rpe: 5, dur: 3600), rec(8, rpe: 5, dur: 3600),
+                        rec(0, rpe: 5, dur: 3600)], now: now, calendar: cal, EX: EX)
+    eq(w2.previousAvg, 300, "gennemsnit af 3 forrige uger")
+    eq(w2.change.map { jsInt($0) }, 0, "uændret")
+    check(abs((w2.monotony ?? 0) - 1 / 6.0.squareRoot()) < 1e-9, "én træningsdag ud af 7 giver monotoni 1/√6")
+    eq(Load.week([], now: now, calendar: cal, EX: EX).total, 0, "tom log")
+    eq(Load.label(7), "Meget hård", "CR-10-ord")
+}
+
+// rpe følger med i backup
+do {
+    let r = LogRecord(profile: .louis, name: "x", groups: ["Bryst"], date: "01.12.2026", ts: 1_780_000_000_000, readiness: 3,
+                      entries: [LogEntry(ex: "bench", sets: [LogSet(w: 80, r: 6, rir: 2)])], rpe: 7)
+    let b = Backup.serialize(BackupData(sourceVersion: 4, groups: Catalog.defaultGroups, incU: 2.5, incL: 5, customEx: [], favs: [],
+                                        louis: ProfileData(name: "Louis", ex: [:], log: [r], deload: 0), buddy: nil))
+    eq(try Backup.parse(b).louis.log[0].rpe, 7, "rpe bevaret i backup")
+}
+
 // MARK: Google Health
 do {
     let w = GoogleWorkout(name: "Bryst + Triceps", startMs: 1_776_672_000_000, dur: 2520, utcOffset: 3600)

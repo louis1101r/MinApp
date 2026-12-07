@@ -83,6 +83,7 @@ final class WorkoutLog {
     var startedAt: Double? = nil
     var dur: Int? = nil
     var utcOffset: Int? = nil
+    var rpe: Int? = nil
 
     init(_ r: LogRecord) {
         self.name = r.name
@@ -95,6 +96,7 @@ final class WorkoutLog {
         self.startedAt = r.startedAt
         self.dur = r.dur
         self.utcOffset = r.utcOffset
+        self.rpe = r.rpe
     }
 
     var record: LogRecord {
@@ -108,7 +110,8 @@ final class WorkoutLog {
             entries: (try? JSONDecoder().decode([LogEntry].self, from: entriesData)) ?? [],
             startedAt: startedAt,
             dur: dur,
-            utcOffset: utcOffset
+            utcOffset: utcOffset,
+            rpe: rpe
         )
     }
 }
