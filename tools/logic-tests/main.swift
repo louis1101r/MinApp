@@ -259,6 +259,27 @@ do {
     eq(Load.label(7), "Meget hård", "CR-10-ord")
 }
 
+// forsidens belastningscirkel
+do {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_780_000_000)
+    let nowMs = now.timeIntervalSince1970 * 1000
+    func r(_ d: Double, _ rpe: Int?, _ min: Int) -> LogRecord {
+        LogRecord(profile: .louis, name: "x", groups: [], date: "", ts: nowMs - d * 86_400_000, readiness: 3,
+                  entries: [], dur: min * 60, rpe: rpe)
+    }
+    eq(Load.today([r(1, 6, 60), r(3, 6, 60)], now: now, calendar: cal).target, nil, "intet mål før 3 træningsdage")
+    let t = Load.today([r(1, 6, 60), r(3, 8, 60), r(10, 7, 60), r(30, 10, 60), r(0, 7, 30)], now: now, calendar: cal)
+    eq(t.target, 420, "mål = gennemsnit af træningsdage de sidste 28 dage (dag 30 tæller ikke)")
+    eq(t.load, 210, "dagens belastning")
+    eq(t.percent, 50, "50 % af målet")
+    eq(Load.today([r(1, 6, 60), r(2, 6, 60), r(3, 6, 60)], now: now, calendar: cal, factor: 0.7).target.map { jsInt($0) }, 252, "faktor skalerer målet")
+    eq(Load.targetFactor(readiness: nil), 1, "uden parathed")
+    eq(Load.targetFactor(readiness: 50), 1, "50 % = normal")
+    check(abs(Load.targetFactor(readiness: 0) - 0.7) < 1e-12 && abs(Load.targetFactor(readiness: 100) - 1.3) < 1e-12, "0 % og 100 %")
+}
+
 // rpe følger med i backup
 do {
     let r = LogRecord(profile: .louis, name: "x", groups: ["Bryst"], date: "01.12.2026", ts: 1_780_000_000_000, readiness: 3,

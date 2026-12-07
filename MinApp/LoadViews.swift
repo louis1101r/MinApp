@@ -152,3 +152,102 @@ struct DailyBars: View {
         return symbols.indices.contains(w - 1) ? symbols[w - 1].uppercased() : ""
     }
 }
+
+/// Forsiden: Parathed, Belastning og Søvn som tre cirkler med procent i midten. Tryk for forklaring.
+struct TodayRings: View {
+    let today: Load.Today
+    @State private var selected = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                ring(0, title: "Parathed", progress: nil, color: T.muted, center: "–", subtitle: "Kræver Google Health")
+                ring(1, title: "Belastning", progress: today.percent.map { $0 / 100 }, color: T.blue,
+                     center: today.percent.map { String(jsInt($0)) + " %" } ?? "–", subtitle: loadSubtitle)
+                ring(2, title: "Søvn", progress: nil, color: T.muted, center: "–", subtitle: "Kræver Google Health")
+            }
+            Text(explanation)
+                .smallMuted()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func ring(_ i: Int, title: String, progress: Double?, color: Color, center: String, subtitle: String) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { selected = i }
+        } label: {
+            Ring(progress: progress, color: color, center: center, title: title, subtitle: subtitle, selected: selected == i)
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+
+    private var loadSubtitle: String {
+        guard let t = today.target else { return "Mål efter 3 træninger med karakter" }
+        return String(jsInt(today.load)) + " af " + String(jsInt(t)) + " point"
+    }
+
+    private var explanation: String {
+        switch selected {
+        case 0:
+            return "Parathed: hvor klar kroppen er i dag, ud fra nattens HRV, hvilepuls og søvn mod dit normale niveau. 50 % er en normal dag. Kommer, når appen kan læse data fra Google Health."
+        case 2:
+            return "Søvn: nattens søvn mod dit gennemsnit. Kommer, når appen kan læse data fra Google Health."
+        default:
+            return "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger. Opdateres, når du giver træningen en karakter på slutskærmen."
+        }
+    }
+}
+
+struct Ring: View {
+    let progress: Double?
+    let color: Color
+    let center: String
+    let title: String
+    let subtitle: String
+    let selected: Bool
+    @State private var shown: Double = 0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .stroke(T.hair, lineWidth: 8)
+                Circle()
+                    .trim(from: 0, to: shown)
+                    .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text(center)
+                    .font(.system(size: 20, weight: .heavy))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 12)
+                    .foregroundStyle(progress == nil ? T.muted : T.ink)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .padding(4)
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(T.ink)
+            Text(subtitle)
+                .font(.system(size: 11))
+                .foregroundStyle(T.muted)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Rectangle()
+                .fill(selected ? T.ink : Color.clear)
+                .frame(height: 2)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onAppear { animate(to: progress) }
+        .onChange(of: progress) { _, v in animate(to: v) }
+    }
+
+    private func animate(to v: Double?) {
+        withAnimation(.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.9)) {
+            shown = min(max(v ?? 0, 0), 1)
+        }
+    }
+}

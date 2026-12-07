@@ -13,6 +13,8 @@ enum T {
     static let blue = dynamic(0x0033CC, 0x5C8DFF)
     static let red = dynamic(0xB00020, 0xFF6B6B)
     static let wash = dynamic(0xF1F1EF, 0x1B1B1D)
+    static let green = dynamic(0x00875A, 0x4CD68C)
+    static let amber = dynamic(0xB26A00, 0xFFB547)
 
     static let maxWidth: CGFloat = 540
 

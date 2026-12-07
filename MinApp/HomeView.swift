@@ -23,6 +23,9 @@ struct HomeView: View {
         let rec = store.recommend()
         let last = store.lastTrained(.louis)
 
+        TodayRings(today: store.todayLoad())
+            .padding(.bottom, 26)
+
         ForEach(Profile.allCases.filter { store.showDeload($0) }, id: \.self) { p in
             deloadBanner(p)
                 .padding(.bottom, 18)

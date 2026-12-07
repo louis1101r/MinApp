@@ -219,6 +219,11 @@ final class TrainingStore {
         index[p] ?? ProfileIndex()
     }
 
+    /// Forsidens belastningscirkel: dagens belastning mod dagens mål (Louis).
+    func todayLoad() -> Load.Today {
+        Load.today(logs[.louis] ?? [], now: Date())
+    }
+
     /// Belastning de sidste 7 dage og sammenligning med de 3 forrige uger.
     func loadWeek(_ p: Profile) -> Load.Week {
         Load.week(logs[p] ?? [], now: Date(), EX: { self.EX($0) })
