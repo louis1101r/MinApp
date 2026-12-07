@@ -107,6 +107,14 @@ enum Load {
             guard let t = target, t > 0 else { return nil }
             return load / t * 100
         }
+
+        /// Målet vises som et interval (± 15 %), som Bevel gør: mere realistisk end ét præcist tal.
+        static let band = 0.15
+
+        var range: (low: Double, high: Double)? {
+            guard let t = target else { return nil }
+            return (t * (1 - Self.band), t * (1 + Self.band))
+        }
     }
 
     /// Dagens mål = gennemsnitlig belastning på en træningsdag de sidste 28 dage (i dag ikke med) × faktor.

@@ -274,6 +274,8 @@ do {
     eq(t.target, 420, "mål = gennemsnit af træningsdage de sidste 28 dage (dag 30 tæller ikke)")
     eq(t.load, 210, "dagens belastning")
     eq(t.percent, 50, "50 % af målet")
+    eq(t.range.map { jsInt($0.low) }, 357, "interval: mål − 15 %")
+    eq(t.range.map { jsInt($0.high) }, 483, "interval: mål + 15 %")
     eq(Load.today([r(1, 6, 60), r(2, 6, 60), r(3, 6, 60)], now: now, calendar: cal, factor: 0.7).target.map { jsInt($0) }, 252, "faktor skalerer målet")
     eq(Load.targetFactor(readiness: nil), 1, "uden parathed")
     eq(Load.targetFactor(readiness: 50), 1, "50 % = normal")

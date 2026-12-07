@@ -207,8 +207,8 @@ struct TodayRings: View {
     }
 
     private var loadSubtitle: String {
-        guard let t = today.target else { return "Mål efter 3 træninger med karakter" }
-        return String(jsInt(today.load)) + " af " + String(jsInt(t)) + " point"
+        guard let r = today.range else { return "Mål efter 3 træninger med karakter" }
+        return "Mål " + String(jsInt(r.low)) + "–" + String(jsInt(r.high))
     }
 
     private var explanation: String {
@@ -224,7 +224,9 @@ struct TodayRings: View {
         case 2:
             return "Søvn: nattens søvn mod dit gennemsnit de sidste 60 nætter. Tallet under er den tid, du faktisk sov."
         default:
-            return "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger, justeret efter parathed. Opdateres, når du giver træningen en karakter på slutskærmen."
+            var s = "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger, justeret efter parathed. Sigt efter at lande i målets interval. Opdateres, når du giver træningen en karakter på slutskærmen."
+            if today.target != nil { s += " I dag: " + String(jsInt(today.load)) + " point." }
+            return s
         }
     }
 }
