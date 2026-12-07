@@ -1,57 +1,14 @@
 import SwiftUI
 
-/// Slutskærmen: "Hvor hård var træningen?" 1–10 i to rækker á fem.
-struct RPEPicker: View {
-    let value: Int?
-    let onPick: (Int) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 0) {
-                row(1...5)
-                Rectangle().fill(T.ink).frame(height: 1)
-                row(6...10)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .overlay(Rectangle().strokeBorder(T.ink, lineWidth: 2))
-            Text(value.map { "\($0) · " + Load.label($0) } ?? "Tryk et tal. 1 = meget let, 10 = maksimal.")
-                .smallMuted()
-        }
-    }
-
-    private func row(_ r: ClosedRange<Int>) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(r), id: \.self) { n in
-                let on = value == n
-                Button {
-                    onPick(n)
-                } label: {
-                    Text("\(n)")
-                        .font(.system(size: 16, weight: .semibold))
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .foregroundStyle(on ? T.onInk : T.ink)
-                        .background(on ? T.ink : Color.clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                if n < r.upperBound {
-                    Rectangle().fill(T.ink).frame(width: 1)
-                }
-            }
-        }
-    }
-}
-
 /// Udvikling: belastning de sidste 7 dage, monotoni, strain og sæt per muskelgruppe.
 struct LoadSection: View {
     let week: Load.Week
 
     var body: some View {
         Sec {
-            SectionTitle(text: "Belastning de sidste 7 dage")
-            if week.total == 0 && week.unrated == 0 {
-                Text("Giv dine træninger en karakter fra 1 til 10 på slutskærmen, så regnes belastningen ud her.")
+            SectionTitle(text: "Strain de sidste 7 dage")
+            if !week.hasPulse {
+                Text("Strain regnes ud fra pulsen fra Fitbit Air. Den kommer, når appen har adgang til søvn og puls under Program → Google Health. Den måles kun for dig, ikke for makker.")
                     .smallMuted()
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -67,10 +24,6 @@ struct LoadSection: View {
                     .padding(.top, 4)
                 Text(monotonyText)
                     .smallMuted()
-                if week.unrated > 0 {
-                    Text("\(week.unrated) træning(er) uden karakter tæller ikke med.")
-                        .smallMuted()
-                }
             }
 
             if !week.setsPerGroup.isEmpty {
@@ -94,7 +47,7 @@ struct LoadSection: View {
                 }
             }
 
-            Text("Belastning = hvor hård træningen var (1–10) × minutter. Monotoni = dagsgennemsnit ÷ spredning over ugen, og strain = uge × monotoni. Høj belastning, der er ens dag efter dag, hænger sammen med overtræning. 10 eller flere sæt om ugen per muskelgruppe giver typisk mere muskelvækst end færre.")
+            Text("Strain = minutter i pulszoner hele dagen, hvor høje zoner tæller mest (Edwards). Monotoni = dagsgennemsnit ÷ spredning over ugen, og strain = uge × monotoni. Høj belastning, der er ens dag efter dag, hænger sammen med overtræning. 10 eller flere sæt om ugen per muskelgruppe giver typisk mere muskelvækst end færre.")
                 .smallMuted()
                 .padding(.top, 6)
         }
@@ -106,7 +59,7 @@ struct LoadSection: View {
 
     private var changeText: String {
         guard let c = week.change else {
-            return "Sammenligning med de forrige uger kommer, når du har 4 ugers træning."
+            return "Sammenligning med de forrige uger kommer, når der er puls for de fleste af dagene."
         }
         let sign = c > 0 ? "+" : ""
         return sign + String(jsInt(c)) + " % mod gennemsnittet af de 3 forrige uger"
@@ -114,7 +67,7 @@ struct LoadSection: View {
 
     private var monotonyText: String {
         guard let m = week.monotony, let s = week.strain else {
-            return "Monotoni og strain kræver træning på mere end én dag."
+            return "Monotoni kræver puls for flere dage."
         }
         return "Monotoni " + fmt(jsRound(m * 10) / 10) + " · strain " + points(s)
     }
@@ -155,7 +108,8 @@ struct DailyBars: View {
 
 /// Forsiden: Parathed, Belastning og Søvn som tre cirkler med procent i midten. Tryk for forklaring.
 struct TodayRings: View {
-    let today: Load.Today
+    /// nil uden pulsdata.
+    let today: Load.Today?
     let readiness: Readiness.Result?
     /// Vises under Parathed og Søvn, når der ikke er data fra Google Health.
     let hint: String?
@@ -165,14 +119,44 @@ struct TodayRings: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
                 readinessRing
-                ring(1, title: "Belastning", progress: today.percent.map { $0 / 100 }, color: T.blue,
-                     center: today.percent.map { String(jsInt($0)) + " %" } ?? "–", subtitle: loadSubtitle)
+                strainRing
                 sleepRing
+            }
+            if let t = targetLine {
+                Text(t)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(T.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(explanation)
                 .smallMuted()
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// "Gå efter 85–115 % strain i dag. Du har sovet godt."
+    private var targetLine: String? {
+        guard let r = today?.range else { return nil }
+        var s = "Gå efter " + String(jsInt(r.low)) + "–" + String(jsInt(r.high)) + " % strain i dag."
+        if let rd = readiness, !rd.learning {
+            if let w = rd.reasons.first(where: { $0.contains("under") || $0.contains("Kortere") || $0.contains("Hvilepuls") }) {
+                s += " " + w + ", så tag det lidt roligere."
+            } else if (rd.sleepPercent ?? 0) >= 100 {
+                s += " Du har sovet godt."
+            } else if rd.reasons.contains("HRV over normal") {
+                s += " Din HRV er over normal."
+            }
+        }
+        return s
+    }
+
+    private var strainRing: some View {
+        if let t = today, let p = t.percent {
+            let sub = t.range.map { "Mål " + String(jsInt($0.low)) + "–" + String(jsInt($0.high)) + " %" } ?? ""
+            return ring(1, title: "Strain", progress: p / 100, color: T.blue, center: String(jsInt(p)) + " %", subtitle: sub)
+        }
+        let sub = today != nil ? "Lærer dit niveau" : (hint ?? "Kræver puls")
+        return ring(1, title: "Strain", progress: nil, color: T.muted, center: "–", subtitle: sub)
     }
 
     private var readinessRing: some View {
@@ -206,11 +190,6 @@ struct TodayRings: View {
         .buttonStyle(PressScaleStyle())
     }
 
-    private var loadSubtitle: String {
-        guard let r = today.range else { return "Mål efter 3 træninger med karakter" }
-        return "Mål " + String(jsInt(r.low)) + "–" + String(jsInt(r.high))
-    }
-
     private var explanation: String {
         switch selected {
         case 0:
@@ -224,8 +203,10 @@ struct TodayRings: View {
         case 2:
             return "Søvn: nattens søvn mod dit gennemsnit de sidste 60 nætter. Tallet under er den tid, du faktisk sov."
         default:
-            var s = "Belastning: dagens belastning (karakter × minutter) mod dit mål, som er din normale træningsdag de sidste 4 uger, justeret efter parathed. Sigt efter at lande i målets interval. Opdateres, når du giver træningen en karakter på slutskærmen."
-            if today.target != nil { s += " I dag: " + String(jsInt(today.load)) + " point." }
+            var s = "Strain: hvor hårdt kroppen har arbejdet i dag, ud fra pulsen hele dagen (tid i pulszoner), i procent af din normale dag de sidste 4 uger. Målet justeres efter din parathed. Pulsen kommer, når båndet har synkroniseret, så tallet halter lidt efter."
+            if let t = today, t.baseline == nil {
+                s += " Appen skal bruge mindst 7 dage med båndet på det meste af dagen, før dit niveau er pålideligt."
+            }
             return s
         }
     }

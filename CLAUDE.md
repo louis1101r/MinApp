@@ -34,10 +34,11 @@
 - `MinApp/Catalog+Builtin.swift` er genereret fra `docs/webapp.html` og skal ikke rettes i hånden.
 - Datamodel v4: to profiler (Louis og makker). Backupformatet er webappens v3 for Louis + feltet `buddy`. Ændres formatet, skal `Backup.parse` udvides og testene opdateres.
 
-## Belastning
-- MinApp/Load.swift (ren logik, testes lokalt): session-RPE (Foster 2001) = karakter 1–10 × minutter, monotoni og strain over 7 dage (Foster 1998), sammenligning med de 3 forrige uger (uden overlap) og sæt per muskelgruppe.
-- Karakteren gives på slutskærmen og gemmes som `rpe` på logposten (også i backup). Brugeren vil væk fra "i tanken"; tom = 2 i progressionen.
-- Plan: læse søvn, hvilepuls, HRV og puls fra Google Health til dagsform-forslag; livepuls fra Fitbit Air via Bluetooth (Heart Rate Profile) til pauser.
+## Belastning (strain)
+- Strain kommer automatisk fra pulsen (Fitbit Air via Google Health), ikke fra en karakter. Brugeren vil ikke indtaste noget.
+- MinApp/Strain.swift (ren logik, testes lokalt): heart-rate hentes med dataPoints:rollUp i 60 s-vinduer (højst 14 dage per kald), gemmes som histogram per dag (HealthDaily.hrHist) og regnes om til Edwards' TRIMP. Maks-puls = højeste puls målt i mindst 2 minutter. Feltnavnene i HeartRateRollupValue er ikke dokumenteret; Strain.average læser dem fleksibelt og fejler tydeligt.
+- MinApp/Load.swift: ugeoverblik (monotoni og strain, Foster 1998) og dagens mål = din normale dag (gennemsnit af hele dage de sidste 28, mindst 7) × parathedsfaktor, vist som interval ± 15 % ("Gå efter 85–115 % strain i dag").
+- Feltet `rpe` på logposten findes stadig (ældre data og backup), men spørgsmålet efter træningen er fjernet.
 
 ## Google Health
 - MinApp/GoogleHealth.swift: login (ASWebAuthenticationSession + PKCE, iOS OAuth-klient uden hemmelighed), kø i UserDefaults og afsendelse til Google Health API. Refresh-token i Keychain.

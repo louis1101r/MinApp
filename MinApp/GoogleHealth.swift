@@ -258,15 +258,98 @@ final class GoogleHealth {
             h.rhr = try await daily("daily-resting-heart-rate", object: "dailyRestingHeartRate", field: "beatsPerMinute")
             h.hrv = try await daily("daily-heart-rate-variability", object: "dailyHeartRateVariability",
                                     field: "averageHeartRateVariabilityMilliseconds")
+            // Fejler pulsen, beholdes søvn, hvilepuls og HRV, og den gamle puls bruges.
+            var pulseProblem: String?
+            do {
+                h.hrHist = try await heartRate(existing: health?.hrHist ?? [:])
+            } catch GHError.loginExpired {
+                throw GHError.loginExpired
+            } catch {
+                h.hrHist = health?.hrHist
+                pulseProblem = "Kunne ikke hente puls: " + ((error as? GHError)?.text ?? error.localizedDescription)
+            }
             h.fetchedAt = Date().timeIntervalSince1970 * 1000
             health = h
-            healthError = nil
+            healthError = pulseProblem
             UserDefaults.standard.set(try? JSONEncoder().encode(h), forKey: Self.healthKey)
         } catch GHError.loginExpired {
             needsLogin = true
         } catch {
             healthError = "Kunne ikke hente søvn og puls: " + ((error as? GHError)?.text ?? error.localizedDescription)
         }
+    }
+
+    /// Puls per minut de sidste 28 dage som histogram per dag. Hele dage, der allerede er hentet,
+    /// hentes ikke igen; i går og i dag hentes altid. Google tillader højst 14 dage per kald.
+    private func heartRate(existing: [String: [Int]]) async throws -> [String: [Int]] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        guard let yesterday = cal.date(byAdding: .day, value: -1, to: today) else { return existing }
+        var start = yesterday
+        for back in stride(from: 28, through: 2, by: -1) {
+            guard let d = cal.date(byAdding: .day, value: -back, to: today) else { continue }
+            if existing[Readiness.dayKey(d, calendar: cal)] == nil {
+                start = d
+                break
+            }
+        }
+        let f = ISO8601DateFormatter()
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        var fetched: [String: [Int]] = [:]
+        let end = Date()
+        var chunkStart = start
+        while chunkStart < end {
+            let chunkEnd = min(cal.date(byAdding: .day, value: 13, to: chunkStart) ?? end, end)
+            var token: String?
+            for _ in 0..<5 {
+                var body: [String: Any] = [
+                    "range": ["startTime": f.string(from: chunkStart), "endTime": f.string(from: chunkEnd)],
+                    "windowSize": "60s",
+                    "pageSize": 10000
+                ]
+                if let token { body["pageToken"] = token }
+                let page = Strain.parseRollup(try await post("heart-rate/dataPoints:rollUp", body),
+                                              calendar: cal, into: &fetched)
+                if page.points > 0 && page.used == 0 {
+                    throw GHError.text("ukendt pulsformat (felter: " + page.keys.joined(separator: ", ") + ")")
+                }
+                token = page.next
+                if token == nil { break }
+            }
+            chunkStart = chunkEnd
+        }
+        // Hentede dage erstatter de gemte. Dage uden puls gemmes tomme, så de ikke hentes igen.
+        let startKey = Readiness.dayKey(start, calendar: cal)
+        var out = existing.filter { $0.key < startKey }
+        var d = start
+        while d <= today {
+            let k = Readiness.dayKey(d, calendar: cal)
+            out[k] = fetched[k] ?? Strain.emptyHist()
+            guard let next = cal.date(byAdding: .day, value: 1, to: d) else { break }
+            d = next
+        }
+        let cutoff = Readiness.dayKey(cal.date(byAdding: .day, value: -35, to: today) ?? today, calendar: cal)
+        return out.filter { $0.key >= cutoff }
+    }
+
+    private func post(_ path: String, _ body: [String: Any], retry: Bool = true) async throws -> Data {
+        let token = try await validToken()
+        guard let url = URL(string: "https://health.googleapis.com/v4/users/me/dataTypes/" + path) else {
+            throw GHError.text("Ugyldig adresse.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(code) { return data }
+        if code == 401 && retry {
+            accessToken = nil
+            return try await post(path, body, retry: false)
+        }
+        throw GHError.http(code, Self.errorMessage(data))
     }
 
     /// En daglig datatype, kun de sidste 90 dage gemmes.

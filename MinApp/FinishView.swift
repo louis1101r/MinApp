@@ -32,23 +32,6 @@ struct FinishView: View {
                 .padding(.bottom, 20)
             }
 
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Hvor hård var træningen som helhed?")
-                    .font(.system(size: 16, weight: .semibold))
-                ForEach(groups) { g in
-                    VStack(alignment: .leading, spacing: 6) {
-                        if groups.count > 1 {
-                            Text(g.name)
-                                .smallMuted()
-                        }
-                        RPEPicker(value: store.finishRPE(g.profile)) { v in
-                            store.setFinishRPE(g.profile, v)
-                        }
-                    }
-                }
-            }
-            .padding(.bottom, 24)
-
             ForEach(groups) { g in
                 if groups.count > 1 {
                     SectionTitle(text: g.name)

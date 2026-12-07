@@ -13,6 +13,8 @@ struct HealthDaily: Codable, Hashable, Sendable {
     var rhr: [String: Double] = [:]
     var sleep: [String: Int] = [:]
     var fetchedAt: Double = 0
+    /// Puls per dag som histogram: minutter per slag/min fra Strain.minBpm. Valgfri, så ældre gemte data kan læses.
+    var hrHist: [String: [Int]]? = nil
 }
 
 enum Readiness {

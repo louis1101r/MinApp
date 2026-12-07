@@ -63,8 +63,6 @@ final class TrainingStore {
     var finishGroups: [FinishGroup]?
     /// Varighed i sekunder for den træning, slutskærmen viser.
     var finishDuration: Int?
-    /// Tidsstemplet på den træning, slutskærmen viser (bruges til at gemme karakteren).
-    private(set) var finishTs: Double?
     private(set) var toastMessage: String?
     private var toastTask: Task<Void, Never>?
     /// Det sæt per person, Live Activity viser som det næste ("Sæt færdigt").
@@ -219,9 +217,16 @@ final class TrainingStore {
         index[p] ?? ProfileIndex()
     }
 
-    /// Forsidens belastningscirkel: dagens belastning mod dagens mål (Louis).
-    func todayLoad() -> Load.Today {
-        Load.today(logs[.louis] ?? [], now: Date(), factor: Load.targetFactor(readiness: healthReadiness()?.percent))
+    /// Strain per dag ud fra pulsen (kun Louis har bånd). nil uden pulsdata.
+    private func strainDaily() -> (load: [String: Double], full: Set<String>)? {
+        guard google.hasReadAccess, let h = google.health?.hrHist, let mx = Strain.hrMax(h) else { return nil }
+        return Strain.daily(h, hrMax: mx)
+    }
+
+    /// Forsidens strain-cirkel: dagens strain mod dagens mål. nil uden pulsdata.
+    func todayLoad() -> Load.Today? {
+        guard let s = strainDaily() else { return nil }
+        return Load.today(s.load, full: s.full, readiness: healthReadiness()?.percent, now: Date())
     }
 
     /// Parathed og søvn ud fra Google Health. nil uden data.
@@ -242,30 +247,8 @@ final class TrainingStore {
 
     /// Belastning de sidste 7 dage og sammenligning med de 3 forrige uger.
     func loadWeek(_ p: Profile) -> Load.Week {
-        Load.week(logs[p] ?? [], now: Date(), EX: { self.EX($0) })
-    }
-
-    // MARK: - karakter efter træningen (session-RPE)
-
-    /// Karakteren for den træning, slutskærmen viser.
-    func finishRPE(_ p: Profile) -> Int? {
-        guard let ts = finishTs else { return nil }
-        return logs[p]?.last(where: { $0.ts == ts })?.rpe
-    }
-
-    func setFinishRPE(_ p: Profile, _ v: Int) {
-        guard let ts = finishTs, var list = logs[p],
-              let i = list.lastIndex(where: { $0.ts == ts }) else { return }
-        list[i].rpe = v
-        logs[p] = list
-        index[p] = ProfileIndex.build(list)
-        let prof = p.rawValue
-        var d = FetchDescriptor<WorkoutLog>(predicate: #Predicate<WorkoutLog> { $0.ts == ts && $0.profile == prof })
-        d.fetchLimit = 1
-        if let row = try? context.fetch(d).first {
-            row.rpe = v
-        }
-        save()
+        let s = p == .louis ? strainDaily() : nil
+        return Load.week(s?.load ?? [:], hasPulse: s != nil, logs: logs[p] ?? [], now: Date(), EX: { self.EX($0) })
     }
 
     // MARK: - øvelser
@@ -720,7 +703,6 @@ final class TrainingStore {
         saveActive()
         timers.stopAll()
         finishDuration = dur
-        finishTs = ts
         finishGroups = result
         if let louisWorkout { google.workoutFinished(louisWorkout) }
     }

@@ -219,67 +219,86 @@ eq(num("inf"), nil, "inf er ikke et tal")
 eq(num("nan"), nil, "nan er ikke et tal")
 eq(num("72,5"), 72.5, "komma som decimal")
 
-// MARK: belastning (session-RPE)
-do {
-    eq(Load.session(rpe: 7, dur: 3300), 385, "7 × 55 min")
-    eq(Load.session(rpe: nil, dur: 3300), nil, "uden karakter ingen belastning")
-    eq(Load.session(rpe: 7, dur: nil), nil, "uden varighed ingen belastning")
-    var cal = Calendar(identifier: .gregorian)
-    cal.timeZone = TimeZone(identifier: "UTC")!
-    let now = Date(timeIntervalSince1970: 1_780_000_000)   // en fast dag, kl. ~20 UTC
-    let day = 86_400_000.0
-    let nowMs = now.timeIntervalSince1970 * 1000
-    func rec(_ daysBack: Double, rpe: Int?, dur: Int?, ex: String = "bench", sets: Int = 3) -> LogRecord {
-        LogRecord(profile: .louis, name: "x", groups: [], date: "", ts: nowMs - daysBack * day, readiness: 3,
-                  entries: [LogEntry(ex: ex, sets: Array(repeating: LogSet(w: 80, r: 6, rir: 2), count: sets))],
-                  startedAt: nil, dur: dur, utcOffset: nil, rpe: rpe)
-    }
-    // Kun denne uge: to træninger, én uden karakter.
-    let w = Load.week([rec(1, rpe: 6, dur: 3600), rec(0, rpe: 8, dur: 2700, ex: "row", sets: 4),
-                       rec(2, rpe: nil, dur: 3000)], now: now, calendar: cal, EX: EX)
-    eq(w.total, 360 + 360, "ugebelastning")
-    eq(w.daily.count, 7, "7 dage")
-    eq(w.daily.last, 360, "i dag sidst")
-    eq(w.unrated, 1, "én uden karakter")
-    eq(w.previousAvg, nil, "ingen sammenligning før 4 uger")
-    eq(w.setsPerGroup["Bryst"], 6, "sæt bryst (også uden karakter)")
-    eq(w.setsPerGroup["Ryg"], 4, "sæt ryg")
-    // monotoni: gennemsnit 720/7, spredning af [0,0,0,0,0,360,360]
-    let mean = 720.0 / 7
-    let sd = ((5 * mean * mean + 2 * (360 - mean) * (360 - mean)) / 7).squareRoot()
-    check(abs((w.monotony ?? 0) - mean / sd) < 1e-9, "monotoni")
-    check(abs((w.strain ?? 0) - 720 * mean / sd) < 1e-6, "strain")
-    // Med 4 ugers log: sammenligning med de 3 forrige uger.
-    let w2 = Load.week([rec(27, rpe: 5, dur: 3600), rec(14, rpe: 5, dur: 3600), rec(8, rpe: 5, dur: 3600),
-                        rec(0, rpe: 5, dur: 3600)], now: now, calendar: cal, EX: EX)
-    eq(w2.previousAvg, 300, "gennemsnit af 3 forrige uger")
-    eq(w2.change.map { jsInt($0) }, 0, "uændret")
-    check(abs((w2.monotony ?? 0) - 1 / 6.0.squareRoot()) < 1e-9, "én træningsdag ud af 7 giver monotoni 1/√6")
-    eq(Load.week([], now: now, calendar: cal, EX: EX).total, 0, "tom log")
-    eq(Load.label(7), "Meget hård", "CR-10-ord")
-}
-
-// forsidens belastningscirkel
+// MARK: strain fra pulsen
 do {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "UTC")!
     let now = Date(timeIntervalSince1970: 1_780_000_000)
-    let nowMs = now.timeIntervalSince1970 * 1000
-    func r(_ d: Double, _ rpe: Int?, _ min: Int) -> LogRecord {
-        LogRecord(profile: .louis, name: "x", groups: [], date: "", ts: nowMs - d * 86_400_000, readiness: 3,
-                  entries: [], dur: min * 60, rpe: rpe)
+    func k(_ back: Int) -> String {
+        Readiness.dayKey(cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: now))!, calendar: cal)
     }
-    eq(Load.today([r(1, 6, 60), r(3, 6, 60)], now: now, calendar: cal).target, nil, "intet mål før 3 træningsdage")
-    let t = Load.today([r(1, 6, 60), r(3, 8, 60), r(10, 7, 60), r(30, 10, 60), r(0, 7, 30)], now: now, calendar: cal)
-    eq(t.target, 420, "mål = gennemsnit af træningsdage de sidste 28 dage (dag 30 tæller ikke)")
-    eq(t.load, 210, "dagens belastning")
-    eq(t.percent, 50, "50 % af målet")
-    eq(t.range.map { jsInt($0.low) }, 357, "interval: mål − 15 %")
-    eq(t.range.map { jsInt($0.high) }, 483, "interval: mål + 15 %")
-    eq(Load.today([r(1, 6, 60), r(2, 6, 60), r(3, 6, 60)], now: now, calendar: cal, factor: 0.7).target.map { jsInt($0) }, 252, "faktor skalerer målet")
-    eq(Load.targetFactor(readiness: nil), 1, "uden parathed")
+    func hist(_ pairs: [(Int, Int)]) -> [Int] {
+        var h = Strain.emptyHist()
+        for (bpm, min) in pairs { h[bpm - Strain.minBpm] += min }
+        return h
+    }
+    // Edwards: hrMax 200 → 100 bpm = 50 % (×1), 130 = 65 % (×2), 150 = 75 % (×3), 170 = 85 % (×4), 190 = 95 % (×5)
+    let h = hist([(60, 600), (100, 10), (130, 10), (150, 10), (170, 10), (190, 10)])
+    eq(Strain.trimp(h, hrMax: 200), 150, "TRIMP: 10 min i hver zone 1–5")
+    eq(Strain.minutes(h), 650, "minutter med puls")
+    eq(Strain.hrMax(["a": hist([(60, 500), (185, 3), (199, 1)])]), 185, "maks-puls ignorerer et enkelt minut")
+    eq(Strain.hrMax(["a": hist([(60, 500), (110, 5)])]), nil, "for lav maks-puls giver ingen")
+    let d = Strain.daily(["x": h, "y": hist([(150, 20)])], hrMax: 200)
+    eq(d.load["y"], 60, "dagsstrain")
+    check(d.full.contains("x") && !d.full.contains("y"), "kun dage med båndet på det meste af dagen er hele")
+
+    // Rollup: gennemsnit foretrækkes, ellers midten af min og maks
+    eq(Strain.average(["beatsPerMinuteAvg": "72", "beatsPerMinuteMax": "90"]), 72, "avg-felt")
+    eq(Strain.average(["beatsPerMinuteMin": 60, "beatsPerMinuteMax": 80]), 70, "midten af min og maks")
+    let json = """
+    {"rollupDataPoints":[
+      {"startTime":"2026-05-29T10:00:00Z","endTime":"2026-05-29T10:01:00Z","heartRate":{"beatsPerMinuteAvg":"131","beatsPerMinuteMax":"140"}},
+      {"startTime":"2026-05-29T10:01:00Z","endTime":"2026-05-29T10:02:00Z","heartRate":{"beatsPerMinuteAvg":131.4}},
+      {"startTime":"2026-05-29T10:02:00Z","endTime":"2026-05-29T10:03:00Z"}
+    ],"nextPageToken":"n2"}
+    """
+    var hh: [String: [Int]] = [:]
+    let page = Strain.parseRollup(Data(json.utf8), calendar: cal, into: &hh)
+    eq(page.points, 3, "vinduer")
+    eq(page.used, 2, "vinduer med puls")
+    eq(page.next, "n2", "næste side")
+    eq(hh["2026-05-29"]?[131 - Strain.minBpm], 2, "to minutter ved 131")
+    var hu: [String: [Int]] = [:]
+    let unknown = Strain.parseRollup(Data(#"{"rollupDataPoints":[{"startTime":"2026-05-29T10:00:00Z","heartRate":{"foo":1,"bar":2}}]}"#.utf8), calendar: cal, into: &hu)
+    check(unknown.points == 1 && unknown.used == 0 && unknown.keys == ["bar", "foo"], "ukendt format opdages")
+
+    // Dagens mål: normal dag = gennemsnit af hele dage de sidste 28 dage (mindst 7)
+    var daily: [String: Double] = [:]
+    var full = Set<String>()
+    for b in 1...6 { daily[k(b)] = 100; full.insert(k(b)) }
+    daily[k(0)] = 50
+    eq(Load.today(daily, full: full, readiness: nil, now: now, calendar: cal).baseline, nil, "intet niveau før 7 dage")
+    daily[k(7)] = 200; full.insert(k(7))
+    daily[k(8)] = 999   // ikke en hel dag: tæller ikke
+    let t = Load.today(daily, full: full, readiness: nil, now: now, calendar: cal)
+    eq(t.baseline.map { jsInt($0) }, 114, "normal dag")
+    eq(t.percent.map { jsInt($0) }, 44, "i dag i procent af normal")
+    eq(t.range.map { jsInt($0.low) }, 85, "mål −15 %")
+    eq(t.range.map { jsInt($0.high) }, 115, "mål +15 %")
+    let tired = Load.today(daily, full: full, readiness: 0, now: now, calendar: cal)
+    eq(tired.range.map { jsInt($0.high) }, 81, "lav parathed sænker målet")
     eq(Load.targetFactor(readiness: 50), 1, "50 % = normal")
-    check(abs(Load.targetFactor(readiness: 0) - 0.7) < 1e-12 && abs(Load.targetFactor(readiness: 100) - 1.3) < 1e-12, "0 % og 100 %")
+
+    // Ugen: strain fra puls, sæt fra træningerne
+    func rec(_ back: Double, _ ex: String, _ n: Int) -> LogRecord {
+        LogRecord(profile: .louis, name: "x", groups: [], date: "", ts: now.timeIntervalSince1970 * 1000 - back * 86_400_000,
+                  readiness: 3, entries: [LogEntry(ex: ex, sets: Array(repeating: LogSet(w: 80, r: 6, rir: 2), count: n))])
+    }
+    let w = Load.week([k(0): 360, k(1): 360], hasPulse: true, logs: [rec(0, "bench", 3), rec(1, "row", 4), rec(9, "squat", 4)],
+                      now: now, calendar: cal, EX: EX)
+    eq(w.total, 720, "ugens strain")
+    eq(w.daily.last, 360, "i dag sidst")
+    eq(w.setsPerGroup["Bryst"], 3, "sæt bryst")
+    eq(w.setsPerGroup["Ben"], nil, "træning for 9 dage siden tæller ikke")
+    eq(w.previousAvg, nil, "ingen sammenligning uden puls for de forrige uger")
+    let mean = 720.0 / 7
+    let sd = ((5 * mean * mean + 2 * (360 - mean) * (360 - mean)) / 7).squareRoot()
+    check(abs((w.monotony ?? 0) - mean / sd) < 1e-9, "monotoni")
+    var many: [String: Double] = [:]
+    for b in 0..<28 { many[k(b)] = 100 }
+    let w2 = Load.week(many, hasPulse: true, logs: [], now: now, calendar: cal, EX: EX)
+    eq(w2.previousAvg, 700, "gennemsnit af 3 forrige uger")
+    eq(w2.change.map { jsInt($0) }, 0, "uændret")
 }
 
 // MARK: parathed og søvn
