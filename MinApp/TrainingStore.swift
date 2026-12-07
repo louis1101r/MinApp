@@ -221,11 +221,11 @@ final class TrainingStore {
 
     /// Forsidens belastningscirkel: dagens belastning mod dagens mål (Louis).
     func todayLoad() -> Load.Today {
-        Load.today(logs[.louis] ?? [], now: Date(), factor: Load.targetFactor(readiness: readiness()?.percent))
+        Load.today(logs[.louis] ?? [], now: Date(), factor: Load.targetFactor(readiness: healthReadiness()?.percent))
     }
 
     /// Parathed og søvn ud fra Google Health. nil uden data.
-    func readiness() -> Readiness.Result? {
+    func healthReadiness() -> Readiness.Result? {
         guard google.hasReadAccess, let h = google.health else { return nil }
         return Readiness.compute(h, now: Date())
     }
