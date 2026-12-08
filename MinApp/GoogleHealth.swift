@@ -16,7 +16,8 @@ final class GoogleHealth {
     private static let scopes = [
         "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly",
         "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
-        "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+        "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+        "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly"
     ].joined(separator: " ")
     private static let scopesKey = "gh_scopes"
     private static let healthKey = "gh_health"
@@ -39,6 +40,11 @@ final class GoogleHealth {
     private(set) var health: HealthDaily?
     private(set) var fetchingHealth = false
     private(set) var healthError: String?
+
+    /// Skridt og aktive minutter kræver læseadgang til aktivitet (kom til senere: log ind igen).
+    var hasActivityAccess: Bool {
+        grantedScopes.contains("activity_and_fitness.readonly")
+    }
 
     var hasReadAccess: Bool {
         grantedScopes.contains("sleep.readonly") && grantedScopes.contains("health_metrics_and_measurements.readonly")
@@ -268,6 +274,14 @@ final class GoogleHealth {
                 h.hrHist = health?.hrHist
                 pulseProblem = "Kunne ikke hente puls: " + ((error as? GHError)?.text ?? error.localizedDescription)
             }
+            // Vægt, fedtprocent, skridt og aktive minutter: fejler de, beholdes de gamle værdier.
+            h.weight = (try? await rollup("weight", object: "weight", prefer: ["avg", "mean", "last"], days: 90))
+                .map { $0.mapValues { $0 > 1000 ? $0 / 1000 : $0 } } ?? health?.weight
+            h.bodyFat = (try? await rollup("body-fat", object: "bodyFat", prefer: ["avg", "mean", "last"], days: 90)) ?? health?.bodyFat
+            if hasActivityAccess {
+                h.steps = (try? await rollup("steps", object: "steps", prefer: ["sum"], days: 60)) ?? health?.steps
+                h.azm = (try? await rollup("active-zone-minutes", object: "activeZoneMinutes", prefer: ["sum"], days: 60)) ?? health?.azm
+            }
             h.fetchedAt = Date().timeIntervalSince1970 * 1000
             health = h
             healthError = pulseProblem
@@ -353,6 +367,29 @@ final class GoogleHealth {
     }
 
     /// En daglig datatype, kun de sidste 90 dage gemmes.
+    /// Én værdi per dag via dataPoints:dailyRollUp (højst 90 dage per kald).
+    private func rollup(_ type: String, object: String, prefer: [String], days: Int) async throws -> [String: Double] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        guard let from = cal.date(byAdding: .day, value: -days, to: today),
+              let to = cal.date(byAdding: .day, value: 1, to: today) else { return [:] }
+        func civil(_ d: Date) -> [String: Any] {
+            let c = cal.dateComponents([.year, .month, .day], from: d)
+            return ["date": ["year": c.year ?? 0, "month": c.month ?? 0, "day": c.day ?? 0]]
+        }
+        var out: [String: Double] = [:]
+        var token: String?
+        for _ in 0..<3 {
+            var body: [String: Any] = ["range": ["start": civil(from), "end": civil(to)], "windowSizeDays": 1, "pageSize": 90]
+            if let token { body["pageToken"] = token }
+            let r = Readiness.parseDailyRollup(try await post(type + "/dataPoints:dailyRollUp", body), object: object, prefer: prefer)
+            out.merge(r.values) { _, b in b }
+            token = r.next
+            if token == nil { break }
+        }
+        return out
+    }
+
     private func daily(_ type: String, object: String, field: String) async throws -> [String: Double] {
         var out: [String: Double] = [:]
         var token: String?
@@ -568,6 +605,14 @@ struct GoogleHealthSection: View {
                         }
                         .buttonStyle(BlockButtonStyle(outline: true, small: true))
                         .disabled(g.fetchingHealth)
+                        if !g.hasActivityAccess {
+                            Text("Giv også adgang til skridt og aktive minutter fra dit Fitbit Air. Log ind igen, og sæt flueben ved aktivitet.")
+                                .smallMuted()
+                            Button("Giv adgang til skridt") {
+                                Task { await g.connect() }
+                            }
+                            .buttonStyle(BlockButtonStyle(outline: true, small: true))
+                        }
                     }
                 }
                 Button("Afbryd forbindelsen") { g.disconnect() }

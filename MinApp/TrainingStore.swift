@@ -248,6 +248,27 @@ final class TrainingStore {
         return nil
     }
 
+    /// Fit Score: parathed, søvn og balance i ugens strain. nil uden data fra Google Health.
+    func fitScore() -> FitScore.Result? {
+        guard let r = healthReadiness() else { return nil }
+        let w = loadWeek(.louis)
+        let ratio: Double? = w.previousAvg.flatMap { $0 > 0 ? w.total / $0 : nil }
+        return FitScore.compute(readiness: r.percent, sleepPercent: r.sleepPercent, weekRatio: ratio)
+    }
+
+    /// Skridt i dag fra Fitbit Air. nil uden adgang eller data.
+    func todaySteps() -> Double? {
+        guard google.hasActivityAccess else { return nil }
+        return google.health?.steps?[Readiness.dayKey(Date(), calendar: .current)]
+    }
+
+    /// Seneste kropsvægt (kg) og fedtprocent.
+    func latestBody() -> (weight: Double, bodyFat: Double?, date: String)? {
+        guard google.hasReadAccess, let h = google.health, let w = h.weight, let k = w.keys.max(), let kg = w[k] else { return nil }
+        let fat = h.bodyFat.flatMap { b in b.keys.max().flatMap { b[$0] } }
+        return (kg, fat, k)
+    }
+
     /// De seneste træninger for en profil, nyeste sidst.
     func recentLogs(_ p: Profile, _ n: Int) -> [LogRecord] {
         Array((logs[p] ?? []).suffix(n))

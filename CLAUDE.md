@@ -58,6 +58,9 @@
 - MinApp/CoachCore.swift (ren logik, testes lokalt): kroppen, svaret, HUSK-linjer og morgenbeskeden uden AI.
 - MinApp/Morning.swift: morgenbesked som lokal notifikation via BGAppRefreshTask (com.louis.MinApp.morning, Info.plist UIBackgroundModes fetch). Ingen push. Sendes én gang om dagen mellem 05:30 og 11:00, når nattens søvn er hentet. Test-knap under Program.
 - MinApp/Records.swift (ren logik, testes lokalt): rekorder = højeste estimerede 1RM per øvelse. Vises i Udvikling og på slutskærmen (første gang med en øvelse tæller ikke).
+- MinApp/FitScore.swift (ren logik, testes lokalt): Fit Score = parathed 50 %, søvn 30 % (normal nat = 100), balance i ugens strain 20 % (80–130 % af de 3 forrige uger = 100). Manglende dele fordeles på de andre. Vises øverst i forsidens kort.
+- Vægt (weight) og fedtprocent (body-fat) hentes med dataPoints:dailyRollUp under health_metrics-scopet; skridt (steps) og aktive zoneminutter (active-zone-minutes) kræver scopet activity_and_fitness.readonly, som skal være tilføjet under Data Access i Google Cloud. Feltnavnene i rollup-værdierne er ikke fuldt dokumenteret; Readiness.parseDailyRollup læser dem fleksibelt.
+- Widgetten viser endnu ikke Fit Score: det kræver en App Group (entitlement), som skal aftales med brugeren først.
 
 ## Kommunikation
 - Svar på dansk, kort og direkte.

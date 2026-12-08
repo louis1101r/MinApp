@@ -15,6 +15,12 @@ struct HealthDaily: Codable, Hashable, Sendable {
     var fetchedAt: Double = 0
     /// Puls per dag som histogram: minutter per slag/min fra Strain.minBpm. Valgfri, så ældre gemte data kan læses.
     var hrHist: [String: [Int]]? = nil
+    /// Skridt og minutter i aktive pulszoner per dag (kræver activity_and_fitness.readonly).
+    var steps: [String: Double]? = nil
+    var azm: [String: Double]? = nil
+    /// Kropsvægt i kg og fedtprocent per dag (fra fx en Aria-vægt eller indtastet i Fitbit).
+    var weight: [String: Double]? = nil
+    var bodyFat: [String: Double]? = nil
 }
 
 enum Readiness {
@@ -130,6 +136,23 @@ enum Readiness {
                   let y = int(date["year"]), let m = int(date["month"]), let day = int(date["day"]),
                   let v = dbl(d[field]) else { continue }
             out[String(format: "%04d-%02d-%02d", y, m, day)] = v
+        }
+        return (out, nextToken(o))
+    }
+
+    /// Svaret fra dataPoints:dailyRollUp: én værdi per dag. Feltnavnene i værdien er ikke fuldt dokumenteret
+    /// (fx count_sum/countSum), så den første tal-værdi, hvis navn indeholder et af `prefer`, bruges, ellers den første.
+    static func parseDailyRollup(_ data: Data, object: String, prefer: [String]) -> (values: [String: Double], next: String?) {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([:], nil) }
+        var out: [String: Double] = [:]
+        for p in (o["rollupDataPoints"] as? [Any]) ?? [] {
+            guard let dp = p as? [String: Any], let start = dp["civilStartTime"] as? [String: Any],
+                  let date = start["date"] as? [String: Any],
+                  let y = int(date["year"]), let m = int(date["month"]), let day = int(date["day"]),
+                  let v = dp[object] as? [String: Any] else { continue }
+            let nums = v.compactMap { k, x in dbl(x).map { (k.lowercased(), $0) } }.sorted { $0.0 < $1.0 }
+            let pick = nums.first { n in prefer.contains { n.0.contains($0) } } ?? nums.first
+            if let pick { out[String(format: "%04d-%02d-%02d", y, m, day)] = pick.1 }
         }
         return (out, nextToken(o))
     }

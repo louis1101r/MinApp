@@ -48,7 +48,9 @@ struct HomeView: View {
         .padding(.top, 12)
         .padding(.bottom, 18)
 
-        TodayRings(today: store.todayLoad(), readiness: store.healthReadiness(), hint: store.healthHint())
+        TodayRings(today: store.todayLoad(), readiness: store.healthReadiness(), hint: store.healthHint(),
+                   fit: store.fitScore(), steps: store.todaySteps(), weight: store.latestBody()?.weight,
+                   bodyFat: store.latestBody()?.bodyFat)
             .padding(18)
             .background(
                 RoundedRectangle(cornerRadius: 26, style: .continuous)

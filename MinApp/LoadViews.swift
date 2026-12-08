@@ -113,10 +113,18 @@ struct TodayRings: View {
     let readiness: Readiness.Result?
     /// Vises under Parathed og Søvn, når der ikke er data fra Google Health.
     let hint: String?
+    var fit: FitScore.Result? = nil
+    /// Skridt i dag, seneste vægt (kg) og fedtprocent.
+    var steps: Double? = nil
+    var weight: Double? = nil
+    var bodyFat: Double? = nil
     @State private var selected = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if fit != nil || steps != nil || weight != nil {
+                fitHeader
+            }
             HStack(alignment: .top, spacing: 10) {
                 readinessRing
                 strainRing
@@ -132,6 +140,42 @@ struct TodayRings: View {
                 .smallMuted()
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var fitHeader: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if let f = fit {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Fit Score")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(T.muted)
+                    Text(String(jsInt(f.score)))
+                        .font(.system(size: 44, weight: .light, design: .serif))
+                        .foregroundStyle(T.ink)
+                        .contentTransition(.numericText())
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let s = steps {
+                    Label(Self.thousands(s) + " skridt", systemImage: "figure.walk")
+                }
+                if let w = weight {
+                    Label(fmt((w * 10).rounded() / 10) + " kg" + (bodyFat.map { " · " + fmt(($0 * 10).rounded() / 10) + " % fedt" } ?? ""),
+                          systemImage: "scalemass")
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(T.muted)
+        }
+    }
+
+    static func thousands(_ v: Double) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "da_DK")
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 0
+        return f.string(from: NSNumber(value: v)) ?? String(jsInt(v))
     }
 
     /// "Gå efter 85–115 % strain i dag. Du har sovet godt."

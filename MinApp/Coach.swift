@@ -212,6 +212,15 @@ extension TrainingStore {
             if let k = h.hrv.keys.max(), let v = h.hrv[k] { out.append("Seneste HRV (RMSSD): \(Int(v.rounded())) ms (\(k))") }
             if let k = h.rhr.keys.max(), let v = h.rhr[k] { out.append("Seneste hvilepuls: \(Int(v.rounded())) (\(k))") }
         }
+        if let f = fitScore() { out.append("Fit Score i dag: \(jsInt(f.score)) (parathed 50 %, søvn 30 %, balance i ugens strain 20 %)") }
+        if let s = todaySteps() { out.append("Skridt i dag indtil nu: \(jsInt(s))") }
+        if let st = google.health?.steps, !st.isEmpty {
+            let last7 = st.keys.sorted().suffix(8).dropLast()
+            if !last7.isEmpty { out.append("Skridt per dag de forrige dage: " + last7.map { "\($0) \(jsInt(st[$0] ?? 0))" }.joined(separator: ", ")) }
+        }
+        if let b = latestBody() {
+            out.append("Kropsvægt: \(fmt((b.weight * 10).rounded() / 10)) kg (\(b.date))" + (b.bodyFat.map { ", fedtprocent \(fmt(($0 * 10).rounded() / 10)) %" } ?? ""))
+        }
         if let t = todayLoad(), let p = t.percent {
             var s = "Strain i dag indtil nu: \(Int(p.rounded())) % (50 % = en normal dag)"
             if let r = t.range { s += ", dagens mål \(Int(r.low.rounded()))–\(Int(r.high.rounded())) %" }

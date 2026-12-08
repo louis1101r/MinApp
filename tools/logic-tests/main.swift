@@ -448,6 +448,23 @@ do {
     check(CoachCore.morningText(sleepMin: nil, sleepPct: nil, readiness: nil, groups: [], target: nil).hasPrefix("God morgen"), "tom morgenbesked")
 }
 
+// Fit Score og dailyRollUp
+do {
+    let a = FitScore.compute(readiness: 60, sleepPercent: 110, weekRatio: 1.0)!
+    eq(a.score, 0.5 * 60 + 0.3 * 100 + 0.2 * 100, "vægtet 50/30/20")
+    let b = FitScore.compute(readiness: nil, sleepPercent: 80, weekRatio: nil)!
+    eq(b.score, 80, "kun søvn")
+    check(FitScore.compute(readiness: nil, sleepPercent: nil, weekRatio: 1) == nil, "kræver parathed eller søvn")
+    eq(FitScore.balanceScore(1.5)?.rounded(), 60, "130 % + 20 % giver 60")
+    eq(FitScore.balanceScore(0.5)?.rounded(), 40, "50 % giver 40")
+    let json = #"{"rollupDataPoints":[{"civilStartTime":{"date":{"year":2026,"month":12,"day":7}},"civilEndTime":{"date":{"year":2026,"month":12,"day":8}},"steps":{"countSum":"8432"}},{"civilStartTime":{"date":{"year":2026,"month":12,"day":8}},"weight":{"weightGramsMin":80000,"weightGramsAvg":81250.5}}],"nextPageToken":"x"}"#
+    let st = Readiness.parseDailyRollup(Data(json.utf8), object: "steps", prefer: ["sum"])
+    eq(st.values["2026-12-07"], 8432, "skridt (tal som tekst)")
+    eq(st.next, "x", "næste side")
+    let wt = Readiness.parseDailyRollup(Data(json.utf8), object: "weight", prefer: ["avg"])
+    eq(wt.values["2026-12-08"], 81250.5, "vægt: gennemsnit foretrækkes")
+}
+
 // Til webapp-testen
 let outDir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 try Backup.serialize(BackupData(sourceVersion: 4, groups: full.groups, incU: 2.5, incL: 5, customEx: full.customEx,
