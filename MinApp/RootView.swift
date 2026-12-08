@@ -116,7 +116,10 @@ struct NavBar: View {
         HStack(spacing: 0) {
             item("Træning", "dumbbell", .home)
             item("Udvikling", "chart.line.uptrend.xyaxis", .hist)
-            item("Coach", "bubble.left.and.text.bubble.right", .coach)
+            // Coach-fanen vises kun med en API-nøgle (brugeren har fravalgt den for nu).
+            if store.coach.hasKey {
+                item("Coach", "bubble.left.and.text.bubble.right", .coach)
+            }
             item("Program", "list.bullet", .set)
         }
         .padding(.horizontal, 8)

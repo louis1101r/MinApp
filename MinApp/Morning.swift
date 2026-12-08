@@ -106,38 +106,13 @@ extension TrainingStore {
 /// Afsnittet på Program-fanen: AI-coach (API-nøgle) og morgenbesked.
 struct CoachSettingsSection: View {
     @Environment(TrainingStore.self) private var store
-    @State private var key = ""
     @State private var morning = Morning.enabled
     @State private var useAI = Morning.useAI
     @State private var testing = false
 
     var body: some View {
         let c = store.coach
-        Sec {
-            SectionTitle(text: "AI-coach")
-            if c.hasKey {
-                Text("API-nøglen er gemt i telefonens nøglering. Dine træninger, søvn, HRV og strain sendes til Anthropic, når du skriver til coachen.")
-                    .smallMuted()
-                Button("Fjern nøglen") { c.removeKey() }
-                    .buttonStyle(BlockButtonStyle(outline: true, small: true))
-            } else {
-                Text("Lav en API-nøgle på console.anthropic.com (Settings → API Keys) og indsæt den her. Den gemmes kun i telefonens nøglering og sendes kun til Anthropic. Hver besked koster lidt på din Anthropic-konto.")
-                    .smallMuted()
-                SecureField("", text: $key, prompt: Text("sk-ant-…").foregroundColor(Color(white: 0.69)))
-                    .font(.system(size: 16))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.wash))
-                Button("Gem nøglen") {
-                    c.setKey(key)
-                    key = ""
-                }
-                .buttonStyle(BlockButtonStyle(small: true))
-                .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-
+        // AI-coach (API-nøgle) er skjult: brugeren vil ikke betale for API'et. Se Coach.swift.
         Sec {
             SectionTitle(text: "Morgenbesked")
             Text("En notifikation om morgenen, når nattens søvn er kommet fra Google Health: hvordan du sov, din parathed og hvad du skal træne. iOS bestemmer det præcise tidspunkt, og appen må ikke være lukket helt (stryget væk).")

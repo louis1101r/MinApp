@@ -53,6 +53,7 @@
 
 ## AI-coach, morgenbesked og rekorder
 - MinApp/Coach.swift + CoachView.swift (fanen Coach): chat med Claude via rå HTTP (POST /v1/messages, anthropic-version 2026-10-21, model claude-opus-5-5, effort medium, adaptiv tænkning ved at udelade `thinking`). Refusal-fallbacks er slået til: header `anthropic-beta: server-side-fallback-2026-07-01` og `"fallbacks": "default"`. Kun tekst sendes tilbage i historikken (ingen tænkeblokke), fordi systemteksten ændrer sig med nye data.
+- Fravalgt for nu (API'et koster penge): Coach-fanen og nøglefeltet er skjult; fanen vises kun, hvis en nøgle allerede ligger i Keychain. Koden er bevaret.
 - Brugerens egen API-nøgle ligger kun i Keychain (konto anthropic-api-key). Aldrig i koden: repoet er offentligt.
 - Hukommelse: coachen foreslår "HUSK:"-linjer; de gemmes kun, når brugeren godkender, og kan ses og slettes under Hukommelse.
 - MinApp/CoachCore.swift (ren logik, testes lokalt): kroppen, svaret, HUSK-linjer og morgenbeskeden uden AI.
