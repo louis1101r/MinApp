@@ -243,29 +243,10 @@ struct MetricPicker: View {
     @Binding var value: Metric
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(Metric.allCases.enumerated()), id: \.element) { idx, m in
-                let on = value == m
-                Button {
-                    value = m
-                } label: {
-                    Text(m.label)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(on ? T.onInk : T.ink)
-                        .background(on ? T.ink : Color.clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                if idx < Metric.allCases.count - 1 {
-                    Rectangle().fill(T.ink).frame(width: 1)
-                }
-            }
+        let all = Metric.allCases
+        PillSegments(labels: all.map { $0.label }, selected: all.firstIndex(of: value)) { i in
+            value = all[i]
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .overlay(Rectangle().strokeBorder(T.ink, lineWidth: 2))
     }
 }
 

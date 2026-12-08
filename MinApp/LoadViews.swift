@@ -203,7 +203,7 @@ struct TodayRings: View {
         case 2:
             return "Søvn: nattens søvn mod dit gennemsnit de sidste 60 nætter. Tallet under er den tid, du faktisk sov."
         default:
-            var s = "Strain: hvor hårdt kroppen har arbejdet i dag, ud fra pulsen hele dagen (tid i pulszoner), i procent af din normale dag de sidste 4 uger. Målet justeres efter din parathed. Pulsen kommer, når båndet har synkroniseret, så tallet halter lidt efter."
+            var s = "Strain: hvor hårdt kroppen har arbejdet i dag, ud fra pulsen hele dagen (tid i pulszoner), på en skala fra 0 til 100 %, hvor din normale dag de sidste 4 uger er 50 %. Jo hårdere dagen er, jo tættere på 100 %, men den når aldrig derop. Målet justeres efter din parathed. Pulsen kommer, når båndet har synkroniseret, så tallet halter lidt efter."
             if let t = today, t.baseline == nil {
                 s += " Appen skal bruge mindst 7 dage med båndet på det meste af dagen, før dit niveau er pålideligt."
             }
@@ -225,13 +225,13 @@ struct Ring: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .stroke(T.hair, lineWidth: 8)
+                    .stroke(T.hair, lineWidth: 4)
                 Circle()
                     .trim(from: 0, to: shown)
-                    .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(center)
-                    .font(.system(size: 20, weight: .heavy))
+                    .font(.system(size: 22, weight: .light))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)

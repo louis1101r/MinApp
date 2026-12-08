@@ -272,11 +272,15 @@ do {
     daily[k(8)] = 999   // ikke en hel dag: tæller ikke
     let t = Load.today(daily, full: full, readiness: nil, now: now, calendar: cal)
     eq(t.baseline.map { jsInt($0) }, 114, "normal dag")
-    eq(t.percent.map { jsInt($0) }, 44, "i dag i procent af normal")
-    eq(t.range.map { jsInt($0.low) }, 85, "mål −15 %")
-    eq(t.range.map { jsInt($0.high) }, 115, "mål +15 %")
+    eq(t.percent.map { jsInt($0) }, 26, "i dag på skalaen 0–100 % (normal dag = 50 %)")
+    eq(t.range.map { jsInt($0.low) }, 45, "mål: normal dag − 15 %")
+    eq(t.range.map { jsInt($0.high) }, 55, "mål: normal dag + 15 %")
     let tired = Load.today(daily, full: full, readiness: 0, now: now, calendar: cal)
-    eq(tired.range.map { jsInt($0.high) }, 81, "lav parathed sænker målet")
+    eq(tired.range.map { jsInt($0.high) }, 43, "lav parathed sænker målet")
+    eq(Load.Today.scale(1), 50, "normal dag = 50 %")
+    eq(Load.Today.scale(2), 75, "dobbelt så hård = 75 %")
+    check(Load.Today.scale(100) < 100, "når aldrig 100 %")
+    eq(Load.Today.scale(-1), 0, "aldrig under 0")
     eq(Load.targetFactor(readiness: 50), 1, "50 % = normal")
 
     // Ugen: strain fra puls, sæt fra træningerne

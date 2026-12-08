@@ -222,7 +222,7 @@ struct CreateExerciseView: View {
                 }
                 .foregroundStyle(T.ink)
                 .padding(13)
-                .overlay(Rectangle().strokeBorder(T.ink, lineWidth: 2))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(T.wash))
                 .contentShape(Rectangle())
             }
 

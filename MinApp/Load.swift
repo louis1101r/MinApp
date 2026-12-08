@@ -65,19 +65,25 @@ enum Load {
         /// Parathed skalerer målet.
         var factor: Double
 
-        /// Dagens strain i procent af din normale dag.
+        /// Dagens strain på en skala fra 0 til 100 %, der aldrig når 100: 100 × (1 − 2^(−belastning ÷ normal dag)).
+        /// En normal dag er 50 %, en dobbelt så hård dag 75 %, en tre gange så hård 87,5 %.
         var percent: Double? {
             guard let b = baseline, b > 0 else { return nil }
-            return value / b * 100
+            return Self.scale(value / b)
+        }
+
+        static func scale(_ ratio: Double) -> Double {
+            // Loft på 99, så en ekstrem dag ikke rundes op til 100 %.
+            min(99, 100 * (1 - pow(2, -max(ratio, 0))))
         }
 
         /// Målet vises som et interval (± 15 %), som Bevel gør: mere realistisk end ét præcist tal.
         static let band = 0.15
 
-        /// Dagens mål i procent af din normale dag.
+        /// Dagens mål på samme skala: din normale dag × parathed ± 15 %.
         var range: (low: Double, high: Double)? {
             guard baseline != nil else { return nil }
-            return (100 * factor * (1 - Self.band), 100 * factor * (1 + Self.band))
+            return (Self.scale(factor * (1 - Self.band)), Self.scale(factor * (1 + Self.band)))
         }
     }
 

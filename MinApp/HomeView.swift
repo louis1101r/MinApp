@@ -18,13 +18,44 @@ struct HomeView: View {
         .padding(.top, 22)
     }
 
+    static func greeting(_ d: Date) -> String {
+        let h = Calendar.current.component(.hour, from: d)
+        return h < 5 ? "God nat" : h < 10 ? "God morgen" : h < 12 ? "God formiddag" : h < 18 ? "God eftermiddag" : "God aften"
+    }
+
+    /// "Tirsdag 8. december"
+    static func dateText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "da_DK")
+        f.dateFormat = "EEEE d. MMMM"
+        let s = f.string(from: d)
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
     @ViewBuilder
     private var content: some View {
         let rec = store.recommend()
         let last = store.lastTrained(.louis)
 
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Self.dateText(Date()))
+                .font(.system(size: 13))
+                .foregroundStyle(T.muted)
+            Text(Self.greeting(Date()) + ", " + store.name(of: .louis))
+                .displayStyle(34)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 18)
+
         TodayRings(today: store.todayLoad(), readiness: store.healthReadiness(), hint: store.healthHint())
-            .padding(.bottom, 26)
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(T.card)
+                    .shadow(color: Color.black.opacity(0.05), radius: 16, x: 0, y: 6)
+            )
+            .padding(.bottom, 22)
 
         ForEach(Profile.allCases.filter { store.showDeload($0) }, id: \.self) { p in
             deloadBanner(p)
@@ -230,29 +261,9 @@ struct SegmentPicker<V: Hashable>: View {
     @Binding var value: V
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
-                let on = value == item.0
-                Button {
-                    value = item.0
-                } label: {
-                    Text(item.1)
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(on ? T.onInk : T.ink)
-                        .background(on ? T.ink : Color.clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                if idx < items.count - 1 {
-                    Rectangle().fill(T.ink).frame(width: 1)
-                }
-            }
+        PillSegments(labels: items.map { $0.1 }, selected: items.firstIndex { $0.0 == value }) { i in
+            value = items[i].0
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .overlay(Rectangle().strokeBorder(T.ink, lineWidth: 2))
     }
 }
 
@@ -261,29 +272,10 @@ struct ReadinessPicker: View {
     @Binding var value: Int
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(Catalog.readinessLabels.enumerated()), id: \.offset) { idx, item in
-                let on = value == item.0
-                Button {
-                    value = item.0
-                } label: {
-                    Text(item.1)
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .foregroundStyle(on ? T.onInk : T.ink)
-                        .background(on ? T.ink : Color.clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle())
-                if idx < Catalog.readinessLabels.count - 1 {
-                    Rectangle().fill(T.ink).frame(width: 1)
-                }
-            }
+        let items = Catalog.readinessLabels
+        PillSegments(labels: items.map { $0.1 }, selected: items.firstIndex { $0.0 == value }) { i in
+            value = items[i].0
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .overlay(Rectangle().strokeBorder(T.ink, lineWidth: 2))
     }
 }
 

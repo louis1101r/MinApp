@@ -23,7 +23,6 @@ struct RootView: View {
 
     private var main: some View {
         VStack(spacing: 0) {
-            header
             ScrollView {
                 content
                     .frame(maxWidth: T.maxWidth)
@@ -61,7 +60,7 @@ struct RootView: View {
                     .foregroundStyle(T.onInk)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
-                    .background(T.ink)
+                    .background(Capsule().fill(T.ink))
                     .padding(.horizontal, 24)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
@@ -73,29 +72,6 @@ struct RootView: View {
         .padding(.bottom, 12)
         .animation(.easeOut(duration: 0.22), value: store.toastMessage)
         .animation(.easeOut(duration: 0.22), value: store.timers.runningProfiles)
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Træningsregistrering")
-                .font(.system(size: 15, weight: .heavy))
-                .tracking(-0.3)
-            Spacer()
-            Text(store.isLoaded ? "\(store.logCount(.louis)) træninger" : "Indlæser…")
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(T.muted)
-        }
-        .foregroundStyle(T.ink)
-        .frame(maxWidth: T.maxWidth)
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .frame(maxWidth: .infinity)
-        .background(T.bg)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(T.line).frame(height: 2)
-        }
     }
 
     private var screenKey: String {
@@ -128,26 +104,31 @@ struct RootView: View {
     }
 }
 
-/// nav: Træning · Udvikling · Program
+/// Menuen i bunden: en svævende hvid pille med ikoner.
 struct NavBar: View {
     @Environment(TrainingStore.self) private var store
 
     var body: some View {
         HStack(spacing: 0) {
-            item("Træning", .home)
-            Rectangle().fill(T.hair).frame(width: 1)
-            item("Udvikling", .hist)
-            Rectangle().fill(T.hair).frame(width: 1)
-            item("Program", .set)
+            item("Træning", "dumbbell", .home)
+            item("Udvikling", "chart.line.uptrend.xyaxis", .hist)
+            item("Program", "list.bullet", .set)
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 8)
+        .background(
+            Capsule()
+                .fill(T.card)
+                .shadow(color: Color.black.opacity(0.08), radius: 14, x: 0, y: 6)
+        )
         .frame(maxWidth: T.maxWidth)
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .frame(maxWidth: .infinity)
         .background(T.bg)
-        .overlay(alignment: .top) { Rectangle().fill(T.line).frame(height: 2) }
     }
 
-    private func item(_ label: String, _ t: Tab) -> some View {
+    private func item(_ label: String, _ icon: String, _ t: Tab) -> some View {
         let on = store.tab == t
         return Button {
             hideKeyboard()
@@ -157,14 +138,15 @@ struct NavBar: View {
                 store.tab = t
             }
         } label: {
-            Text(label)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(on ? T.ink : T.muted)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .overlay(alignment: .top) {
-                    if on { Rectangle().fill(T.ink).frame(height: 3).padding(.top, 2) }
-                }
-                .contentShape(Rectangle())
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: on ? .semibold : .regular))
+                Text(label)
+                    .font(.system(size: 10, weight: on ? .semibold : .medium))
+            }
+            .foregroundStyle(on ? T.blue : T.muted)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
     }

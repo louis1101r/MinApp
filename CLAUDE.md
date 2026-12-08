@@ -22,6 +22,10 @@
 - Apps udløber efter 7 dage uden fornyelse i SideStore.
 - Brug ikke funktioner, der kræver betalt Apple Developer-konto, fx push-notifikationer, iCloud/CloudKit eller HealthKit.
 
+## Design ("Porcelæn")
+- Valgt af brugeren ud fra tre skitser (claude.ai-artifact "MinApp: tre designretninger"). Lys baggrund #F4F4F2, hvide kort (Sec) med radius 24 og blød skygge, marineblå accent #1F2A44 (T.blue), overskrifter med serif (New York via design: .serif), tynde tal, knapper og valg som piller (PillSegments), svævende menu i bunden med SF Symbols.
+- Kan ikke ses lokalt: tjek altid på telefonen.
+
 ## Appen
 - Målet er en træningsapp til styrke og hypertrofi. Brugeren har 5+ års erfaring og træner 3 til 6 gange om ugen.
 - Nuværende version er kun en test: én knap starter en 5-minutters countdown som Live Activity i Dynamic Island. Det virker på telefonen.
@@ -37,7 +41,7 @@
 ## Belastning (strain)
 - Strain kommer automatisk fra pulsen (Fitbit Air via Google Health), ikke fra en karakter. Brugeren vil ikke indtaste noget.
 - MinApp/Strain.swift (ren logik, testes lokalt): heart-rate hentes med dataPoints:rollUp i 60 s-vinduer (højst 14 dage per kald), gemmes som histogram per dag (HealthDaily.hrHist) og regnes om til Edwards' TRIMP. Maks-puls = højeste puls målt i mindst 2 minutter. Feltnavnene i HeartRateRollupValue er ikke dokumenteret; Strain.average læser dem fleksibelt og fejler tydeligt.
-- MinApp/Load.swift: ugeoverblik (monotoni og strain, Foster 1998) og dagens mål = din normale dag (gennemsnit af hele dage de sidste 28, mindst 7) × parathedsfaktor, vist som interval ± 15 % ("Gå efter 85–115 % strain i dag").
+- MinApp/Load.swift: ugeoverblik (monotoni og strain, Foster 1998) og dagens mål = din normale dag (gennemsnit af hele dage de sidste 28, mindst 7) × parathedsfaktor, vist som interval ± 15 %. Strain vises på en skala 0–99 %: 100 × (1 − 2^(−dag ÷ normal dag)), så en normal dag er 50 %, og den aldrig når 100 %.
 - Feltet `rpe` på logposten findes stadig (ældre data og backup), men spørgsmålet efter træningen er fjernet.
 
 ## Google Health
