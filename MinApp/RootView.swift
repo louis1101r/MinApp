@@ -80,6 +80,8 @@ struct RootView: View {
             return store.finishGroups != nil ? "finish" : (store.active != nil ? "session" : "home")
         case .hist:
             return "hist"
+        case .coach:
+            return "coach"
         case .set:
             return "set"
         }
@@ -98,6 +100,8 @@ struct RootView: View {
             }
         case .hist:
             HistoryView()
+        case .coach:
+            CoachView()
         case .set:
             ProgramView()
         }
@@ -112,6 +116,7 @@ struct NavBar: View {
         HStack(spacing: 0) {
             item("Træning", "dumbbell", .home)
             item("Udvikling", "chart.line.uptrend.xyaxis", .hist)
+            item("Coach", "bubble.left.and.text.bubble.right", .coach)
             item("Program", "list.bullet", .set)
         }
         .padding(.horizontal, 8)

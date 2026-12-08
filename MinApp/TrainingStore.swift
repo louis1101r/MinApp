@@ -17,6 +17,8 @@ struct FinishGroup: Identifiable, Hashable {
     var profile: Profile
     var name: String
     var items: [Adjustment]
+    /// Nye personlige rekorder i træningen.
+    var records: [Records.Hit] = []
     var id: String { profile.rawValue }
 }
 
@@ -27,7 +29,7 @@ struct SetRef: Hashable {
 }
 
 enum Tab: String {
-    case home, hist, set
+    case home, hist, coach, set
 }
 
 /// Port af webappens logik (afsnit 3–5 i docs/traeningsapp-kontekst.md og docs/webapp.html),
@@ -70,6 +72,7 @@ final class TrainingStore {
 
     let timers = RestTimers()
     let google = GoogleHealth()
+    let coach = Coach()
 
     private static let activeKey = "treg_active_v2"
     private static let legacyActiveKey = "treg_active"
@@ -243,6 +246,11 @@ final class TrainingStore {
         if !g.hasReadAccess { return "Giv adgang under Program" }
         if g.health == nil { return g.fetchingHealth ? "Henter…" : "Ingen data endnu" }
         return nil
+    }
+
+    /// De seneste træninger for en profil, nyeste sidst.
+    func recentLogs(_ p: Profile, _ n: Int) -> [LogRecord] {
+        Array((logs[p] ?? []).suffix(n))
     }
 
     /// Belastning de sidste 7 dage og sammenligning med de 3 forrige uger.
@@ -693,9 +701,12 @@ final class TrainingStore {
                 louisWorkout = GoogleWorkout(name: a.name, startMs: s, dur: d,
                                              utcOffset: a.utcOffset ?? TimeZone.current.secondsFromGMT())
             }
+            let before = ix(p)
+            let hits = Records.hits(entries: entries, previous: { id in before.exStats(id).map(\.e1).max() },
+                                    name: { id in self.EX(id)?.n ?? id })
             logs[p, default: []].append(rec)
             index[p, default: ProfileIndex()].add(rec)
-            result.append(FinishGroup(profile: p, name: name(of: p), items: adj))
+            result.append(FinishGroup(profile: p, name: name(of: p), items: adj, records: hits))
         }
         save()
         active = nil
@@ -884,6 +895,7 @@ final class TrainingStore {
 
     /// Kaldes, når appen kommer i forgrunden.
     func appDidBecomeActive() {
+        Morning.schedule()
         timers.checkExpired()
         weeklyBackupIfDue()
         google.flush()

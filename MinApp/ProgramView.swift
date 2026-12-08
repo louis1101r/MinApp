@@ -91,6 +91,7 @@ struct ProgramView: View {
             }
 
             GoogleHealthSection()
+            CoachSettingsSection()
             dataSection
         }
         .foregroundStyle(T.ink)

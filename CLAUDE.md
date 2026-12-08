@@ -51,5 +51,13 @@
 - MinApp/Readiness.swift (ren logik, testes lokalt): læser søvn (sleep, reconcile), daily-resting-heart-rate og daily-heart-rate-variability og regner parathed (HRV 50 %, hvilepuls 30 %, søvn 20 % mod 60-dages niveau, 50 % = normal) og søvn mod gennemsnit. Data caches i UserDefaults og hentes højst hver 30. min.
 - Kun Louis' træninger sendes. Over 4 timer spørger slutskærmen først.
 
+## AI-coach, morgenbesked og rekorder
+- MinApp/Coach.swift + CoachView.swift (fanen Coach): chat med Claude via rå HTTP (POST /v1/messages, anthropic-version 2026-10-21, model claude-opus-5-5, effort medium, adaptiv tænkning ved at udelade `thinking`). Refusal-fallbacks er slået til: header `anthropic-beta: server-side-fallback-2026-07-01` og `"fallbacks": "default"`. Kun tekst sendes tilbage i historikken (ingen tænkeblokke), fordi systemteksten ændrer sig med nye data.
+- Brugerens egen API-nøgle ligger kun i Keychain (konto anthropic-api-key). Aldrig i koden: repoet er offentligt.
+- Hukommelse: coachen foreslår "HUSK:"-linjer; de gemmes kun, når brugeren godkender, og kan ses og slettes under Hukommelse.
+- MinApp/CoachCore.swift (ren logik, testes lokalt): kroppen, svaret, HUSK-linjer og morgenbeskeden uden AI.
+- MinApp/Morning.swift: morgenbesked som lokal notifikation via BGAppRefreshTask (com.louis.MinApp.morning, Info.plist UIBackgroundModes fetch). Ingen push. Sendes én gang om dagen mellem 05:30 og 11:00, når nattens søvn er hentet. Test-knap under Program.
+- MinApp/Records.swift (ren logik, testes lokalt): rekorder = højeste estimerede 1RM per øvelse. Vises i Udvikling og på slutskærmen (første gang med en øvelse tæller ikke).
+
 ## Kommunikation
 - Svar på dansk, kort og direkte.

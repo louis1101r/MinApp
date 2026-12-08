@@ -493,7 +493,7 @@ private final class AuthAnchor: NSObject, ASWebAuthenticationPresentationContext
     }
 }
 
-private enum Keychain {
+enum Keychain {
     private static func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

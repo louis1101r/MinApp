@@ -39,6 +39,10 @@ struct FinishView: View {
                         .padding(.bottom, 4)
                         .overlay(alignment: .top) { Rectangle().fill(T.line).frame(height: 2) }
                 }
+                if !g.records.isEmpty {
+                    RecordsBanner(hits: g.records)
+                        .padding(.bottom, 8)
+                }
                 ForEach(g.items) { a in
                     AdjustmentRow(a: a)
                 }
@@ -115,5 +119,37 @@ struct CountingNumber: View, Animatable {
 
     var body: some View {
         Text(fmt(value))
+    }
+}
+
+/// Nye personlige rekorder på slutskærmen.
+struct RecordsBanner: View {
+    let hits: [Records.Hit]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(hits.count == 1 ? String("Ny rekord") : String("\(hits.count) nye rekorder"), systemImage: "trophy.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(T.amber)
+            ForEach(hits) { h in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(h.name)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("\(fmt(h.set.w)) kg × \(fmt(h.set.r))")
+                            .smallMuted()
+                    }
+                    Spacer(minLength: 0)
+                    Text("1RM \(fmt(h.e1.rounded())) kg")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("+\(fmt((h.e1 - h.previous).rounded())) kg")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(T.green)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(T.card))
     }
 }

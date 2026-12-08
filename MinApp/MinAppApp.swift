@@ -29,6 +29,10 @@ struct MinAppApp: App {
             RestIntentBridge.addTime = { [weak store] raw, sec in
                 if let p = Profile(rawValue: raw) { store?.timers.adjust(p, sec) }
             }
+            // Morgenbeskeden: iOS vækker appen i baggrunden.
+            Morning.register { [weak store] in
+                await store?.morningCheck() ?? false
+            }
         } catch {
             // Ingen crash: vis fejlen, så data på disken ikke røres.
             self.container = nil

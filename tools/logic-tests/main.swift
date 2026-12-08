@@ -399,6 +399,55 @@ do {
     eq((neg["interval"] as! [String: Any])["endUtcOffset"] as? String, "-18000s", "negativ UTC-forskel")
 }
 
+// Personlige rekorder
+do {
+    let s1 = LogSet(w: 100, r: 5, rir: 1)      // e1 = 120
+    let s2 = LogSet(w: 105, r: 5, rir: 1)      // e1 = 126
+    let stats: [String: [StatRow]] = [
+        "a": [StatRow(date: "01.01.2026", best: s1, e1: 120, top: 100, vol: 500, sets: 3),
+              StatRow(date: "08.01.2026", best: s2, e1: 126, top: 105, vol: 525, sets: 3)],
+        "b": [StatRow(date: "02.01.2026", best: LogSet(w: 50, r: 10, rir: 0), e1: 0, top: 50, vol: 500, sets: 3)],
+    ]
+    let t = Records.table(stats)
+    eq(t.count, 1, "rekorder uden 0-1RM")
+    eq(t.first?.e1, 126, "bedste 1RM")
+    eq(t.first?.date, "08.01.2026", "dato for rekorden")
+    let prev: (String) -> Double? = { $0 == "a" ? 126 : nil }
+    let hits = Records.hits(entries: [LogEntry(ex: "a", sets: [s1, LogSet(w: 110, r: 5, rir: 1)]),
+                                      LogEntry(ex: "c", sets: [s1])],
+                            previous: prev, name: { $0.uppercased() })
+    eq(hits.count, 1, "kun en ny rekord (første gang tæller ikke)")
+    eq(hits.first?.name, "A", "navn")
+    eq(hits.first?.set.w, 110, "bedste sæt")
+    check(Records.hits(entries: [LogEntry(ex: "a", sets: [s2])], previous: prev, name: { $0 }).isEmpty, "lig med rekorden er ikke ny")
+}
+
+// AI-coach: kroppen, svaret og HUSK-linjer
+do {
+    let w = CoachCore.window([.init(role: "assistant", text: "hej"), .init(role: "user", text: "a"),
+                              .init(role: "user", text: "b"), .init(role: "assistant", text: "c")], max: 10)
+    eq(w.map(\.role), ["user", "assistant"], "starter med user og lægger to user sammen")
+    eq(w.first?.text, "a\n\nb", "sammenlagt tekst")
+    let b = CoachCore.body(system: "s", turns: w, effort: "medium", maxTokens: 16000)
+    check(JSONSerialization.isValidJSONObject(b), "gyldig JSON")
+    eq(b["model"] as? String, "claude-opus-5-5", "model")
+    eq(b["fallbacks"] as? String, "default", "fallbacks slået til")
+    eq((b["output_config"] as? [String: String])?["effort"], "medium", "effort")
+    check(b["thinking"] == nil, "thinking udeladt (adaptiv)")
+    let ok = #"{"content":[{"type":"thinking","thinking":"x","signature":"y"},{"type":"text","text":"Hej "},{"type":"text","text":"Louis"}],"stop_reason":"end_turn"}"#
+    eq(CoachCore.parse(Data(ok.utf8), status: 200), .text("Hej Louis"), "kun tekstblokke")
+    eq(CoachCore.parse(Data(#"{"content":[],"stop_reason":"refusal"}"#.utf8), status: 200), .refusal, "afvisning")
+    if case .failure(let m) = CoachCore.parse(Data(#"{"type":"error","error":{"message":"bad"}}"#.utf8), status: 401) {
+        check(m.contains("API-nøglen"), "401 forklares")
+    } else { check(false, "401 er en fejl") }
+    let f = CoachCore.splitFacts("Godt spørgsmål.\nHUSK: Ondt i venstre skulder\n- HUSK: Træner hjemme")
+    eq(f.text, "Godt spørgsmål.", "HUSK-linjer fjernes")
+    eq(f.facts, ["Ondt i venstre skulder", "Træner hjemme"], "HUSK-linjer bliver forslag")
+    let m = CoachCore.morningText(sleepMin: 452, sleepPct: 104.6, readiness: 71, groups: ["Bryst", "Triceps"], target: (52, 60))
+    eq(m, "Du sov 7 t 32 min (105 % af din normale nat). Parathed 71 %: klar til en hård dag. I dag: Bryst + Triceps, og gå efter 52–60 % strain.", "morgenbesked")
+    check(CoachCore.morningText(sleepMin: nil, sleepPct: nil, readiness: nil, groups: [], target: nil).hasPrefix("God morgen"), "tom morgenbesked")
+}
+
 // Til webapp-testen
 let outDir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 try Backup.serialize(BackupData(sourceVersion: 4, groups: full.groups, incU: 2.5, incL: 5, customEx: full.customEx,

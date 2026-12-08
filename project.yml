@@ -35,6 +35,11 @@ targets:
         NSSupportsLiveActivities: true
         # Dokumenter-mappen (backups) vises i Filer under "På min iPhone → MinApp"
         UIFileSharingEnabled: true
+        # Morgenbeskeden: baggrundsopdatering (ingen push, ingen betalt konto)
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.louis.MinApp.morning
         LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

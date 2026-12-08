@@ -46,6 +46,8 @@ struct HistoryView: View {
                     }
                 }
 
+                RecordsSection(rows: Array(Records.table(ix.stats).prefix(10)))
+
                 SectionTitle(text: "Øvelser")
                     .padding(.top, 30)
                     .padding(.bottom, 10)
@@ -280,5 +282,40 @@ struct StatTable: View {
         .minimumScaleFactor(0.8)
         .padding(.vertical, header ? 8 : 13)
         .overlay(alignment: .bottom) { Rectangle().fill(T.hair).frame(height: 1) }
+    }
+}
+
+/// Dine bedste løft: højeste estimerede 1RM per øvelse.
+struct RecordsSection: View {
+    @Environment(TrainingStore.self) private var store
+    let rows: [Records.Best]
+
+    var body: some View {
+        if !rows.isEmpty {
+            Sec {
+                SectionTitle(text: "Rekorder")
+                VStack(spacing: 0) {
+                    ForEach(rows, id: \.ex) { b in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.EX(b.ex)?.n ?? b.ex)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(T.ink)
+                                Text("\(fmt(b.set.w)) kg × \(fmt(b.set.r)) · \(b.date)")
+                                    .smallMuted()
+                            }
+                            Spacer(minLength: 0)
+                            Text("\(fmt(b.e1.rounded())) kg")
+                                .font(.system(size: 17, weight: .light))
+                                .foregroundStyle(T.ink)
+                        }
+                        .padding(.vertical, 8)
+                        .overlay(alignment: .bottom) { Rectangle().fill(T.hair).frame(height: 1) }
+                    }
+                }
+                Text("Estimeret 1RM. Slår du en rekord, står det på slutskærmen.")
+                    .smallMuted()
+            }
+        }
     }
 }
