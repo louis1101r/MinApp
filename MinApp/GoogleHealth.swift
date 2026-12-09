@@ -238,7 +238,7 @@ final class GoogleHealth {
     /// Henter igen, hvis det er mere end 30 minutter siden.
     func refreshHealthIfDue() {
         guard enabled, !needsLogin, hasReadAccess, !fetchingHealth else { return }
-        if let h = health, Date().timeIntervalSince1970 * 1000 - h.fetchedAt < 30 * 60 * 1000 { return }
+        if let h = health, Date().timeIntervalSince1970 * 1000 - h.fetchedAt < 10 * 60 * 1000 { return }
         Task { await refreshHealth() }
     }
 
@@ -639,7 +639,20 @@ struct GoogleHealthSection: View {
         let f = DateFormatter()
         f.locale = Locale(identifier: "da_DK")
         f.dateFormat = "d. MMM 'kl.' HH:mm"
-        return "Hentet \(f.string(from: t)): \(h.sleep.count) nætter, \(h.rhr.count) dage med hvilepuls, \(h.hrv.count) dage med HRV."
+        var s = "Hentet \(f.string(from: t)): \(h.sleep.count) nætter, \(h.rhr.count) dage med hvilepuls, \(h.hrv.count) dage med HRV."
+        // Puls (til strain): minutter med puls i dag og i går, så det kan ses, om Google har nye data.
+        let cal = Calendar.current
+        let today = Readiness.dayKey(Date(), calendar: cal)
+        let yday = Readiness.dayKey(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date(), calendar: cal)
+        if let hist = h.hrHist {
+            let m0 = Strain.minutes(hist[today] ?? [])
+            let m1 = Strain.minutes(hist[yday] ?? [])
+            s += " Puls: \(m0 / 60) t \(m0 % 60) min i dag, \(m1 / 60) t \(m1 % 60) min i går."
+        } else {
+            s += " Ingen puls hentet."
+        }
+        if let st = h.steps?[today] { s += " Skridt i dag: \(Int(st))." }
+        return s
     }
 
     private func statusText(_ g: GoogleHealth) -> String {
