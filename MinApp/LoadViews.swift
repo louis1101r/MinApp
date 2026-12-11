@@ -47,7 +47,7 @@ struct LoadSection: View {
                 }
             }
 
-            Text("Strain = minutter i pulszoner hele dagen, hvor høje zoner tæller mest (Edwards). Monotoni = dagsgennemsnit ÷ spredning over ugen, og strain = uge × monotoni. Høj belastning, der er ens dag efter dag, hænger sammen med overtræning. 10 eller flere sæt om ugen per muskelgruppe giver typisk mere muskelvækst end færre.")
+            Text("Strain = minutter i pulszoner hele dagen, hvor høje zoner tæller mest (Edwards), plus dine sæt (hårdere og tungere sæt tæller mere) og skridt. Monotoni = dagsgennemsnit ÷ spredning over ugen, og strain = uge × monotoni. Høj belastning, der er ens dag efter dag, hænger sammen med overtræning. 10 eller flere sæt om ugen per muskelgruppe giver typisk mere muskelvækst end færre.")
                 .smallMuted()
                 .padding(.top, 6)
         }
@@ -247,7 +247,7 @@ struct TodayRings: View {
         case 2:
             return "Søvn: nattens søvn mod dit gennemsnit de sidste 60 nætter. Tallet under er den tid, du faktisk sov."
         default:
-            var s = "Strain: hvor hårdt kroppen har arbejdet i dag, ud fra pulsen hele dagen (tid i pulszoner), på en skala fra 0 til 100 %, hvor din normale dag de sidste 4 uger er 50 %. Jo hårdere dagen er, jo tættere på 100 %, men den når aldrig derop. Målet justeres efter din parathed. Pulsen kommer, når båndet har synkroniseret, så tallet halter lidt efter."
+            var s = "Strain: hvor hårdt kroppen har arbejdet i dag, ud fra pulsen hele dagen (tid i pulszoner) plus dine sæt og skridt, på en skala fra 0 til 100 %, hvor din normale dag de sidste 4 uger er 50 %. Jo hårdere dagen er, jo tættere på 100 %, men den når aldrig derop. Målet justeres efter din parathed. Pulsen kommer, når båndet har synkroniseret, så tallet halter lidt efter."
             if let t = today, t.baseline == nil {
                 s += " Appen skal bruge mindst 7 dage med båndet på det meste af dagen, før dit niveau er pålideligt."
             }

@@ -223,7 +223,13 @@ final class TrainingStore {
     /// Strain per dag ud fra pulsen (kun Louis har bånd). nil uden pulsdata.
     private func strainDaily() -> (load: [String: Double], full: Set<String>)? {
         guard google.hasReadAccess, let h = google.health?.hrHist, let mx = Strain.hrMax(h) else { return nil }
-        return Strain.daily(h, hrMax: mx)
+        let d = Strain.daily(h, hrMax: mx)
+        // Som Bevel: styrketræning (sæt, vægt og reps i tanken) og skridt lægges til pulsen.
+        let cutoff = nowMs() - 35 * 86_400_000
+        let recent = Array((logs[.louis] ?? []).reversed().prefix { $0.ts >= cutoff })
+        let muscle = Strain.muscle(recent, isBig: { Catalog.big.contains(self.tgOf($0)) })
+        let steps = google.hasActivityAccess ? google.health?.steps : nil
+        return (Strain.combine(hr: d.load, muscle: muscle, steps: steps), d.full)
     }
 
     /// Forsidens strain-cirkel: dagens strain mod dagens mål. nil uden pulsdata.

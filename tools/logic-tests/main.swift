@@ -465,6 +465,24 @@ do {
     eq(wt.values["2026-12-08"], 81250.5, "vægt: gennemsnit foretrækkes")
 }
 
+// Strain fra muskler og skridt
+do {
+    eq(Strain.setEffort(rir: 0, reps: 10), 1, "hårdt sæt")
+    eq(Strain.setEffort(rir: 10, reps: 10), 0.4, "mindst 0,4")
+    check(Strain.setEffort(rir: 1, reps: 5) > Strain.setEffort(rir: 1, reps: 10), "tungt sæt tæller mere")
+    let cal = Calendar(identifier: .gregorian)
+    let day = cal.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 17))!
+    let log = LogRecord(profile: .louis, name: "x", groups: ["Ben"], date: "09.12.2026", ts: day.timeIntervalSince1970 * 1000,
+                        readiness: 3, entries: [LogEntry(ex: "big", sets: [LogSet(w: 100, r: 8, rir: 0), LogSet(w: 100, r: 8, rir: 0)]),
+                                                LogEntry(ex: "small", sets: [LogSet(w: 10, r: 8, rir: 0)])])
+    let m = Strain.muscle([log], isBig: { $0 == "big" }, calendar: cal)
+    eq(m["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 2 * 3 * 1.25 + 3 * 0.8, "sæt × faktor")
+    let c = Strain.combine(hr: ["2026-12-09": 40, "2026-12-08": 30], muscle: m, steps: ["2026-12-09": 9000, "2026-12-07": 5000])
+    eq(c["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 40 + 9.9 + 18, "puls + muskler + skridt")
+    eq(c["2026-12-08"], 30, "kun puls")
+    check(c["2026-12-07"] == nil, "dage uden puls tæller ikke")
+}
+
 // Til webapp-testen
 let outDir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 try Backup.serialize(BackupData(sourceVersion: 4, groups: full.groups, incU: 2.5, incL: 5, customEx: full.customEx,

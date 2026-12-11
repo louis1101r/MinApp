@@ -51,6 +51,48 @@ enum Strain {
         return (load, full)
     }
 
+    // MARK: - muskler og skridt (som Bevel: styrke tæller, selv når pulsen ikke stiger)
+
+    /// Et hårdt sæt (0 i tanken) i en stor muskelgruppe svarer til så meget puls-strain (TRIMP-enheder).
+    /// Skøn: justeres, så tallet ligger tæt på Bevels på samme dag.
+    static let perSet = 3.0
+    /// Store grupper (Bryst, Ryg, Ben) belaster mere end små.
+    static let bigFactor = 1.25
+    static let smallFactor = 0.8
+    /// Skridt tæller lidt med (gang løfter ikke altid pulsen over 50 % af maks): 9.000 skridt ≈ 18.
+    static let perStep = 0.002
+
+    /// Hvor hårdt et sæt er: reps i tanken (0 → 1, 1 → 0,88, 2 → 0,76 … mindst 0,4) og hvor tungt
+    /// (få gentagelser = tæt på maks: ≤ 6 reps × 1,1, over 12 reps × 0,9).
+    static func setEffort(rir: Double, reps: Double = 10) -> Double {
+        let heavy = reps <= 6 ? 1.1 : reps > 12 ? 0.9 : 1.0
+        return max(0.4, 1 - 0.12 * max(rir, 0)) * heavy
+    }
+
+    /// Muskel-strain per dag ud fra de loggede sæt.
+    static func muscle(_ logs: [LogRecord], isBig: (String) -> Bool, calendar: Calendar = .current) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for l in logs {
+            let k = Readiness.dayKey(Date(timeIntervalSince1970: l.ts / 1000), calendar: calendar)
+            for e in l.entries {
+                let f = isBig(e.ex) ? bigFactor : smallFactor
+                for s in e.sets {
+                    out[k, default: 0] += perSet * f * setEffort(rir: s.rir, reps: s.r)
+                }
+            }
+        }
+        return out
+    }
+
+    /// Dagens samlede strain: puls + muskler + skridt. Kun dage med puls tæller.
+    static func combine(hr: [String: Double], muscle: [String: Double], steps: [String: Double]?) -> [String: Double] {
+        var out = hr
+        for (k, v) in hr {
+            out[k] = v + (muscle[k] ?? 0) + (steps?[k] ?? 0) * perStep
+        }
+        return out
+    }
+
     // MARK: - læsning af heart-rate:rollUp (60 s-vinduer)
 
     struct Page {
