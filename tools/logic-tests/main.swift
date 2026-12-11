@@ -238,8 +238,9 @@ do {
     eq(Strain.minutes(h), 650, "minutter med puls")
     eq(Strain.hrMax(["a": hist([(60, 500), (185, 3), (199, 1)])]), 185, "maks-puls ignorerer et enkelt minut")
     eq(Strain.hrMax(["a": hist([(60, 500), (110, 5)])]), nil, "for lav maks-puls giver ingen")
+    eq(Strain.cardio(h, hrMax: 200), 35, "puls-point: zone 2–5 tæller (0+1+2+3+4) × 10 min × 0,35")
     let d = Strain.daily(["x": h, "y": hist([(150, 20)])], hrMax: 200)
-    eq(d.load["y"], 60, "dagsstrain")
+    eq(d.load["y"], 14, "dagsstrain: 20 min i zone 3")
     check(d.full.contains("x") && !d.full.contains("y"), "kun dage med båndet på det meste af dagen er hele")
 
     // Rollup: gennemsnit foretrækkes, ellers midten af min og maks
@@ -262,24 +263,24 @@ do {
     let unknown = Strain.parseRollup(Data(#"{"rollupDataPoints":[{"startTime":"2026-05-29T10:00:00Z","heartRate":{"foo":1,"bar":2}}]}"#.utf8), calendar: cal, into: &hu)
     check(unknown.points == 1 && unknown.used == 0 && unknown.keys == ["bar", "foo"], "ukendt format opdages")
 
-    // Dagens mål: normal dag = gennemsnit af hele dage de sidste 28 dage (mindst 7)
+    // Dagens mål: normal dag = gennemsnit af hele dage de sidste 14 dage (mindst 5), kalibreret mod Bevel
     var daily: [String: Double] = [:]
     var full = Set<String>()
-    for b in 1...6 { daily[k(b)] = 100; full.insert(k(b)) }
-    daily[k(0)] = 50
-    eq(Load.today(daily, full: full, readiness: nil, now: now, calendar: cal).baseline, nil, "intet niveau før 7 dage")
-    daily[k(7)] = 200; full.insert(k(7))
-    daily[k(8)] = 999   // ikke en hel dag: tæller ikke
+    for b in 1...4 { daily[k(b)] = 36; full.insert(k(b)) }
+    daily[k(0)] = 25.6
+    eq(Load.today(daily, full: full, readiness: nil, now: now, calendar: cal).baseline, nil, "intet niveau før 5 dage")
+    daily[k(5)] = 36; full.insert(k(5))
+    daily[k(6)] = 999   // ikke en hel dag: tæller ikke
+    daily[k(20)] = 500; full.insert(k(20))   // ældre end 14 dage: tæller ikke
     let t = Load.today(daily, full: full, readiness: nil, now: now, calendar: cal)
-    eq(t.baseline.map { jsInt($0) }, 114, "normal dag")
-    eq(t.percent.map { jsInt($0) }, 26, "i dag på skalaen 0–100 % (normal dag = 50 %)")
-    eq(t.range.map { jsInt($0.low) }, 45, "mål: normal dag − 15 %")
-    eq(t.range.map { jsInt($0.high) }, 55, "mål: normal dag + 15 %")
+    eq(t.baseline, 36, "normal dag")
+    eq(t.percent.map { $0.rounded() }, 23, "12.800 skridt uden træning ≈ Bevels 21 %")
+    eq(t.range.map { $0.low.rounded() }, 28, "mål fra (Bevel: 29)")
+    eq(t.range.map { $0.high.rounded() }, 61, "mål til (Bevel: 63)")
     let tired = Load.today(daily, full: full, readiness: 0, now: now, calendar: cal)
-    eq(tired.range.map { jsInt($0.high) }, 43, "lav parathed sænker målet")
-    eq(Load.Today.scale(1), 50, "normal dag = 50 %")
-    eq(Load.Today.scale(2), 75, "dobbelt så hård = 75 %")
-    check(Load.Today.scale(100) < 100, "når aldrig 100 %")
+    eq(tired.range.map { $0.high.rounded() }, 48, "lav parathed sænker målet")
+    eq(Load.Today.scale(100).rounded(), 63, "100 point ≈ 63 %")
+    check(Load.Today.scale(10_000) < 100, "når aldrig 100 %")
     eq(Load.Today.scale(-1), 0, "aldrig under 0")
     eq(Load.targetFactor(readiness: 50), 1, "50 % = normal")
 
@@ -476,9 +477,9 @@ do {
                         readiness: 3, entries: [LogEntry(ex: "big", sets: [LogSet(w: 100, r: 8, rir: 0), LogSet(w: 100, r: 8, rir: 0)]),
                                                 LogEntry(ex: "small", sets: [LogSet(w: 10, r: 8, rir: 0)])])
     let m = Strain.muscle([log], isBig: { $0 == "big" }, calendar: cal)
-    eq(m["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 2 * 3 * 1.25 + 3 * 0.8, "sæt × faktor")
+    eq(m["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 2 * 1.25 + 0.8, "sæt × faktor")
     let c = Strain.combine(hr: ["2026-12-09": 40, "2026-12-08": 30], muscle: m, steps: ["2026-12-09": 9000, "2026-12-07": 5000])
-    eq(c["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 40 + 9.9 + 18, "puls + muskler + skridt")
+    eq(c["2026-12-09"].map { ($0 * 1000).rounded() / 1000 }, 40 + 3.3 + 17.1, "puls + muskler + skridt")
     eq(c["2026-12-08"], 30, "kun puls")
     check(c["2026-12-07"] == nil, "dage uden puls tæller ikke")
 }

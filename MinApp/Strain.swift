@@ -36,6 +36,20 @@ enum Strain {
         return s
     }
 
+    /// Puls-delen af strain, kalibreret mod Bevel: kun minutter over zone 1 (over 60 % af maks), så
+    /// almindelig gang tælles af skridtene i stedet. Point per minut = 0,35 × (zone − 1).
+    static let perZoneMinute = 0.35
+
+    static func cardio(_ h: [Int], hrMax: Double) -> Double {
+        var s = 0.0
+        for (i, c) in h.enumerated() where c > 0 {
+            let p = Double(i + minBpm) / hrMax
+            let w: Double = p >= 0.9 ? 4 : p >= 0.8 ? 3 : p >= 0.7 ? 2 : p >= 0.6 ? 1 : 0
+            s += Double(c) * w * perZoneMinute
+        }
+        return s
+    }
+
     static func minutes(_ h: [Int]) -> Int {
         h.reduce(0, +)
     }
@@ -45,7 +59,7 @@ enum Strain {
         var load: [String: Double] = [:]
         var full = Set<String>()
         for (k, h) in hist {
-            load[k] = trimp(h, hrMax: hrMax)
+            load[k] = cardio(h, hrMax: hrMax)
             if minutes(h) >= fullDayMinutes { full.insert(k) }
         }
         return (load, full)
@@ -53,14 +67,15 @@ enum Strain {
 
     // MARK: - muskler og skridt (som Bevel: styrke tæller, selv når pulsen ikke stiger)
 
-    /// Et hårdt sæt (0 i tanken) i en stor muskelgruppe svarer til så meget puls-strain (TRIMP-enheder).
-    /// Skøn: justeres, så tallet ligger tæt på Bevels på samme dag.
-    static let perSet = 3.0
+    // Kalibreret mod Bevel (8.–11. dec. 2026): strain % = 100 × (1 − e^(−point/100)). En dag uden træning
+    // med 12.800 skridt gav 21 %, og en styrketræning på 30–37 min lagde 13–22 point til.
+    /// Et hårdt sæt (0 i tanken) i en stor muskelgruppe giver så mange point.
+    static let perSet = 1.0
     /// Store grupper (Bryst, Ryg, Ben) belaster mere end små.
     static let bigFactor = 1.25
     static let smallFactor = 0.8
-    /// Skridt tæller lidt med (gang løfter ikke altid pulsen over 50 % af maks): 9.000 skridt ≈ 18.
-    static let perStep = 0.002
+    /// Skridt og hverdagsaktivitet: 1.000 skridt = 1,9 point.
+    static let perStep = 0.0019
 
     /// Hvor hårdt et sæt er: reps i tanken (0 → 1, 1 → 0,88, 2 → 0,76 … mindst 0,4) og hvor tungt
     /// (få gentagelser = tæt på maks: ≤ 6 reps × 1,1, over 12 reps × 0,9).

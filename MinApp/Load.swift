@@ -65,34 +65,34 @@ enum Load {
         /// Parathed skalerer målet.
         var factor: Double
 
-        /// Dagens strain på en skala fra 0 til 100 %, der aldrig når 100: 100 × (1 − 2^(−belastning ÷ normal dag)).
-        /// En normal dag er 50 %, en dobbelt så hård dag 75 %, en tre gange så hård 87,5 %.
+        /// Dagens strain på en skala fra 0 til 100 %, der aldrig når 100 (kalibreret mod Bevel):
+        /// 100 × (1 − e^(−point ÷ 100)). 25 point ≈ 22 %, 50 ≈ 39 %, 100 ≈ 63 %, 200 ≈ 86 %.
         var percent: Double? {
-            guard let b = baseline, b > 0 else { return nil }
-            return Self.scale(value / b)
+            Self.scale(value)
         }
 
-        static func scale(_ ratio: Double) -> Double {
+        static func scale(_ points: Double) -> Double {
             // Loft på 99, så en ekstrem dag ikke rundes op til 100 %.
-            min(99, 100 * (1 - pow(2, -max(ratio, 0))))
+            min(99, 100 * (1 - exp(-max(points, 0) / 100)))
         }
 
-        /// Målet vises som et interval (± 15 %), som Bevel gør: mere realistisk end ét præcist tal.
-        static let band = 0.15
+        /// Målet er et bredt interval som hos Bevel: fra lidt under din normale dag til godt det dobbelte.
+        static let lowFactor = 0.9
+        static let highFactor = 2.6
 
-        /// Dagens mål på samme skala: din normale dag × parathed ± 15 %.
+        /// Dagens mål: din normale dag (seneste 14 dage) × parathed, fra × 0,9 til × 2,6.
         var range: (low: Double, high: Double)? {
-            guard baseline != nil else { return nil }
-            return (Self.scale(factor * (1 - Self.band)), Self.scale(factor * (1 + Self.band)))
+            guard let b = baseline else { return nil }
+            return (Self.scale(b * factor * Self.lowFactor), Self.scale(b * factor * Self.highFactor))
         }
     }
 
-    /// Kræver mindst 7 hele dage med puls de sidste 28 dage, før der er et normalt niveau.
+    /// Normal dag = gennemsnit af hele dage de sidste 14 dage (som Bevel), mindst 5.
     static func today(_ daily: [String: Double], full: Set<String>, readiness: Double?, now: Date,
                       calendar: Calendar = .current) -> Today {
         let today = calendar.startOfDay(for: now)
-        let past = (1...28).map { key($0, today, calendar) }.filter { full.contains($0) }.compactMap { daily[$0] }
-        let baseline: Double? = past.count >= 7 ? past.reduce(0, +) / Double(past.count) : nil
+        let past = (1...14).map { key($0, today, calendar) }.filter { full.contains($0) }.compactMap { daily[$0] }
+        let baseline: Double? = past.count >= 5 ? past.reduce(0, +) / Double(past.count) : nil
         return Today(value: daily[key(0, today, calendar)] ?? 0, baseline: baseline,
                      factor: targetFactor(readiness: readiness))
     }

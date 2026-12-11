@@ -229,7 +229,9 @@ final class TrainingStore {
         let recent = Array((logs[.louis] ?? []).reversed().prefix { $0.ts >= cutoff })
         let muscle = Strain.muscle(recent, isBig: { Catalog.big.contains(self.tgOf($0)) })
         let steps = google.hasActivityAccess ? google.health?.steps : nil
-        return (Strain.combine(hr: d.load, muscle: muscle, steps: steps), d.full)
+        // En dag er "hel", når båndet er båret det meste af dagen eller der er skridt nok.
+        let stepDays = Set((steps ?? [:]).filter { $0.value >= 2000 }.keys)
+        return (Strain.combine(hr: d.load, muscle: muscle, steps: steps), d.full.union(stepDays))
     }
 
     /// Forsidens strain-cirkel: dagens strain mod dagens mål. nil uden pulsdata.

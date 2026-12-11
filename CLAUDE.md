@@ -41,8 +41,8 @@
 ## Belastning (strain)
 - Strain kommer automatisk fra pulsen (Fitbit Air via Google Health), ikke fra en karakter. Brugeren vil ikke indtaste noget.
 - MinApp/Strain.swift (ren logik, testes lokalt): heart-rate hentes med dataPoints:rollUp i 60 s-vinduer (højst 14 dage per kald), gemmes som histogram per dag (HealthDaily.hrHist) og regnes om til Edwards' TRIMP. Maks-puls = højeste puls målt i mindst 2 minutter. Feltnavnene i HeartRateRollupValue er ikke dokumenteret; Strain.average læser dem fleksibelt og fejler tydeligt.
-- Som Bevel lægges muskel-strain og skridt til pulsen (Strain.muscle/combine): hvert sæt = 3 × (1,25 store grupper / 0,8 små) × indsats (reps i tanken 0 → 1, −0,12 per rep, mindst 0,4; ≤ 6 reps × 1,1, > 12 reps × 0,9); skridt × 0,002. Kun dage med puls tæller. Konstanterne er skøn, der justeres mod Bevel.
-- MinApp/Load.swift: ugeoverblik (monotoni og strain, Foster 1998) og dagens mål = din normale dag (gennemsnit af hele dage de sidste 28, mindst 7) × parathedsfaktor, vist som interval ± 15 %. Strain vises på en skala 0–99 %: 100 × (1 − 2^(−dag ÷ normal dag)), så en normal dag er 50 %, og den aldrig når 100 %.
+- Kalibreret mod Bevel (Bevels AI oplyste dagstal 8.–11. dec. 2026; formlen er hemmelig): point = skridt × 0,0019 + puls (minutter × 0,35 × (zone − 1), zone 1 tæller 0) + sæt (1 × 1,25 store grupper / 0,8 små × indsats: reps i tanken 0 → 1, −0,12 per rep, mindst 0,4; ≤ 6 reps × 1,1, > 12 reps × 0,9). Strain % = 100 × (1 − e^(−point/100)), loft 99. Normal dag = gennemsnit af hele dage (≥ 600 min puls eller ≥ 2.000 skridt) de sidste 14 dage, mindst 5. Mål = normal dag × parathedsfaktor × 0,9 til × 2,6 (Bevel viste fx 29–63 %).
+- MinApp/Load.swift: ugeoverblik (monotoni og strain, Foster 1998) og dagens mål (se ovenfor). Skalaen er beskrevet ovenfor (kalibreret mod Bevel).
 - Feltet `rpe` på logposten findes stadig (ældre data og backup), men spørgsmålet efter træningen er fjernet.
 
 ## Google Health
